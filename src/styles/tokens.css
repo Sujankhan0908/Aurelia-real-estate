@@ -1,0 +1,36 @@
+:root {
+  /* Champagne Ivory Palette */
+  --color-ivory-50: #fcfaf7;
+  --color-ivory-100: #faf7f2;
+  --color-ivory-200: #f3ede3;
+  --color-ivory-300: #ebe3d5;
+  --color-limestone: #ded5c6;
+  --color-sand: #c5b9a5;
+
+  /* Taupe & Charcoal Ink */
+  --color-taupe-400: #a39889;
+  --color-taupe-500: #8c8275;
+  --color-taupe-600: #6e655a;
+  --color-charcoal-700: #3a3733;
+  --color-charcoal-900: #1d1c1a;
+
+  /* Champagne Gold Accents */
+  --color-champagne-300: #dec8a4;
+  --color-champagne-400: #c9af82;
+  --color-champagne-500: #b89b6a;
+  --color-champagne-600: #9a7e50;
+
+  /* Typography */
+  --font-display: 'Cormorant Garamond', Georgia, serif;
+  --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+
+  /* Spacing & Layout */
+  --section-py: clamp(3.75rem, 7vw, 7.5rem);
+  --container-px: clamp(1.25rem, 4vw, 4rem);
+  --container-max: 1400px;
+
+  /* Transitions */
+  --ease-architectural: cubic-bezier(0.22, 1, 0.36, 1);
+  --duration-slow: 0.9s;
+  --duration-medium: 0.55s;
+}
