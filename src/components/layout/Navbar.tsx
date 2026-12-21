@@ -1,9 +1,14 @@
+import { ScrollTrigger } from 'gsap/ScrollTrigger'
 import { Menu, X } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type MouseEvent } from 'react'
 import { SITE_CONFIG } from '../../config/site'
 import { useScrollState } from '../../hooks/useScrollState'
 
-export function Navbar() {
+interface NavbarProps {
+  isDarkStage?: boolean
+}
+
+export function Navbar({ isDarkStage = false }: NavbarProps) {
   const { isScrolled } = useScrollState(40)
   const [mobileOpen, setMobileOpen] = useState(false)
 
@@ -15,12 +20,42 @@ export function Navbar() {
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [])
 
+  const handleNavClick = (e: MouseEvent<HTMLAnchorElement>, href: string) => {
+    setMobileOpen(false)
+
+    if (href === '#home') {
+      e.preventDefault()
+      window.scrollTo({ top: 0, behavior: 'smooth' })
+      return
+    }
+
+    if (href === '#residences') {
+      const st = ScrollTrigger.getById('scroll-film')
+      if (st) {
+        e.preventDefault()
+        const targetY = st.start + (st.end - st.start) * 0.36
+        window.scrollTo({ top: targetY, behavior: 'smooth' })
+      }
+    }
+  }
+
   return (
     <header
-      className={`fixed inset-x-0 top-0 z-50 transition-all duration-500 ${
-        isScrolled
-          ? 'glass-ivory border-b hairline-champagne py-3.5 shadow-[0_8px_32px_rgba(29,28,26,0.04)]'
-          : 'border-b border-transparent bg-transparent py-6'
+      data-nav-tone={isDarkStage ? 'dark' : 'light'}
+      style={{
+        backgroundColor: isDarkStage
+          ? 'transparent'
+          : isScrolled
+            ? 'var(--nav-glass)'
+            : 'transparent',
+        borderColor: isDarkStage
+          ? 'var(--nav-border)'
+          : isScrolled
+            ? 'var(--nav-border)'
+            : 'transparent',
+      }}
+      className={`fixed inset-x-0 top-0 z-50 border-b transition-all duration-500 ${
+        isScrolled && !isDarkStage ? 'py-3.5 backdrop-blur-md shadow-[0_8px_32px_rgba(29,28,26,0.04)]' : isDarkStage ? 'py-4' : 'py-6'
       }`}
     >
       <nav
@@ -30,12 +65,13 @@ export function Navbar() {
         {/* Wordmark */}
         <a
           href="#home"
-          className="group flex flex-col leading-none focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-champagne-500"
+          onClick={(e) => handleNavClick(e, '#home')}
+          className="group flex flex-col leading-none focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--nav-accent)]"
         >
-          <span className="font-display text-2xl font-medium tracking-[0.22em] text-charcoal-900 sm:text-[1.65rem]">
+          <span className="font-display text-2xl font-medium tracking-[0.22em] text-[var(--nav-text)] sm:text-[1.65rem]">
             {SITE_CONFIG.brand.name}
           </span>
-          <span className="mt-1 text-[0.58rem] font-medium tracking-[0.42em] text-champagne-600">
+          <span className="mt-1 text-[0.58rem] font-medium tracking-[0.42em] text-[var(--nav-accent)]">
             {SITE_CONFIG.brand.subtitle}
           </span>
         </a>
@@ -46,7 +82,8 @@ export function Navbar() {
             <li key={item.href}>
               <a
                 href={item.href}
-                className="relative py-1 text-[0.75rem] font-medium tracking-[0.16em] text-charcoal-700 uppercase transition-colors duration-300 hover:text-charcoal-900 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-champagne-500 after:absolute after:bottom-0 after:left-0 after:h-px after:w-0 after:bg-champagne-500 after:transition-all after:duration-300 hover:after:w-full"
+                onClick={(e) => handleNavClick(e, item.href)}
+                className="relative py-1 text-[0.75rem] font-medium tracking-[0.16em] text-[var(--nav-muted)] uppercase transition-colors duration-300 hover:text-[var(--nav-text)] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--nav-accent)] after:absolute after:bottom-0 after:left-0 after:h-px after:w-0 after:bg-[var(--nav-accent)] after:transition-all after:duration-300 hover:after:w-full"
               >
                 {item.label}
               </a>
@@ -58,7 +95,9 @@ export function Navbar() {
         <div className="flex items-center gap-4">
           <a
             href="#residences"
-            className="hidden items-center justify-center border border-champagne-500/60 bg-ivory-50/70 px-5 py-2.5 text-[0.7rem] font-medium tracking-[0.18em] text-charcoal-900 uppercase transition-all duration-300 hover:border-champagne-600 hover:bg-champagne-500 hover:text-ivory-50 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-champagne-500 sm:inline-flex"
+            onClick={(e) => handleNavClick(e, '#residences')}
+            style={{ borderColor: 'var(--nav-border)' }}
+            className="hidden items-center justify-center border px-5 py-2.5 text-[0.7rem] font-medium tracking-[0.18em] text-[var(--nav-text)] uppercase transition-all duration-300 hover:border-[var(--nav-accent)] hover:bg-[var(--nav-accent)] hover:text-charcoal-900 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--nav-accent)] sm:inline-flex"
           >
             {SITE_CONFIG.cta.primary}
           </a>
@@ -69,7 +108,8 @@ export function Navbar() {
             aria-expanded={mobileOpen}
             aria-controls="mobile-nav-drawer"
             aria-label={mobileOpen ? 'Close navigation menu' : 'Open navigation menu'}
-            className="inline-flex h-10 w-10 items-center justify-center border hairline-champagne bg-ivory-50/80 text-charcoal-900 transition-colors hover:border-champagne-500 lg:hidden"
+            style={{ borderColor: 'var(--nav-border)' }}
+            className="inline-flex h-10 w-10 items-center justify-center border text-[var(--nav-text)] transition-colors hover:border-[var(--nav-accent)] lg:hidden"
           >
             {mobileOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
           </button>
@@ -80,7 +120,8 @@ export function Navbar() {
       {mobileOpen && (
         <div
           id="mobile-nav-drawer"
-          className="glass-ivory border-t hairline-champagne lg:hidden"
+          style={{ backgroundColor: 'var(--nav-glass)', borderColor: 'var(--nav-border)' }}
+          className="border-t backdrop-blur-md lg:hidden"
         >
           <div className="container-editorial flex flex-col gap-5 py-8">
             <ul className="flex flex-col gap-4">
@@ -88,8 +129,8 @@ export function Navbar() {
                 <li key={item.href}>
                   <a
                     href={item.href}
-                    onClick={() => setMobileOpen(false)}
-                    className="block py-1.5 font-display text-2xl font-normal tracking-wide text-charcoal-900 transition-colors hover:text-champagne-600"
+                    onClick={(e) => handleNavClick(e, item.href)}
+                    className="block py-1.5 font-display text-2xl font-normal tracking-wide text-[var(--nav-text)] transition-colors hover:text-[var(--nav-accent)]"
                   >
                     {item.label}
                   </a>
@@ -98,8 +139,9 @@ export function Navbar() {
             </ul>
             <a
               href="#residences"
-              onClick={() => setMobileOpen(false)}
-              className="mt-2 inline-flex w-full items-center justify-center border border-champagne-500 bg-charcoal-900 px-6 py-3.5 text-xs font-medium tracking-[0.2em] text-ivory-50 uppercase transition-colors hover:bg-champagne-600"
+              onClick={(e) => handleNavClick(e, '#residences')}
+              style={{ borderColor: 'var(--nav-border)' }}
+              className="mt-2 inline-flex w-full items-center justify-center border px-6 py-3.5 text-xs font-medium tracking-[0.2em] text-[var(--nav-text)] uppercase transition-colors hover:bg-[var(--nav-accent)] hover:text-charcoal-900"
             >
               {SITE_CONFIG.cta.primary}
             </a>

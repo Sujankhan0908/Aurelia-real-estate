@@ -13,12 +13,21 @@
   --color-taupe-600: #6e655a;
   --color-charcoal-700: #3a3733;
   --color-charcoal-900: #1d1c1a;
+  --color-stage-dark: #11100f;
+  --floor-stage-bg: linear-gradient(180deg, #FAF7F2 0%, #EBE3D5 100%);
 
   /* Champagne Gold Accents */
   --color-champagne-300: #dec8a4;
   --color-champagne-400: #c9af82;
   --color-champagne-500: #b89b6a;
   --color-champagne-600: #9a7e50;
+
+  /* Navbar Theme Variables (Light Default) */
+  --nav-text: #1d1c1a;
+  --nav-muted: #3a3733;
+  --nav-accent: #9a7e50;
+  --nav-border: rgba(184, 155, 106, 0.28);
+  --nav-glass: rgba(250, 247, 242, 0.78);
 
   /* Typography */
   --font-display: 'Cormorant Garamond', Georgia, serif;
@@ -33,4 +42,13 @@
   --ease-architectural: cubic-bezier(0.22, 1, 0.36, 1);
   --duration-slow: 0.9s;
   --duration-medium: 0.55s;
+}
+
+/* Light-on-Dark Navbar Variant for Dark Stages */
+[data-nav-tone='dark'] {
+  --nav-text: #f4ead8;
+  --nav-muted: rgba(244, 234, 216, 0.78);
+  --nav-accent: #e9b877;
+  --nav-border: rgba(244, 234, 216, 0.24);
+  --nav-glass: rgba(17, 16, 15, 0.45);
 }

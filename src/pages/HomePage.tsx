@@ -1,19 +1,18 @@
 import { ScrollTrigger } from 'gsap/ScrollTrigger'
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { gsap, prefersReducedMotion, registerGsap } from '../animations/gsapSetup'
 import { AmenitiesSection } from '../components/home/AmenitiesSection'
 import { ArchitectureSection } from '../components/home/ArchitectureSection'
 import { EnquirySection } from '../components/home/EnquirySection'
-import { HeroSection } from '../components/home/HeroSection'
 import { IntroductionSection } from '../components/home/IntroductionSection'
 import { LocationSection } from '../components/home/LocationSection'
-import { ResidencesSection } from '../components/home/ResidencesSection'
 import { Footer } from '../components/layout/Footer'
 import { Navbar } from '../components/layout/Navbar'
+import { ScrollFilm } from '../components/stage/ScrollFilm'
 
 export function HomePage() {
   const pageRef = useRef<HTMLDivElement>(null)
-  const scrollProgressRef = useRef(0)
+  const [isDarkStage, setIsDarkStage] = useState(false)
 
   useEffect(() => {
     if (prefersReducedMotion() || !pageRef.current) return
@@ -32,35 +31,7 @@ export function HomePage() {
         clearProps: 'transform,opacity',
       })
 
-      // Scroll-driven 3D camera progress (0..1 across hero scroll)
-      ScrollTrigger.create({
-        trigger: '#home',
-        start: 'top top',
-        end: 'bottom top',
-        scrub: 0.8,
-        onUpdate: (self) => {
-          scrollProgressRef.current = self.progress
-        },
-      })
-
-      // Smoothly fade hero typography between 30% and 70% scroll progress
-      gsap.fromTo(
-        '[data-hero-fade]',
-        { opacity: 1, y: 0 },
-        {
-          opacity: 0,
-          y: -24,
-          ease: 'none',
-          scrollTrigger: {
-            trigger: '#home',
-            start: '30% top',
-            end: '70% top',
-            scrub: true,
-          },
-        },
-      )
-
-      // Controlled section reveals
+      // Controlled section reveals below the film
       gsap.utils.toArray<HTMLElement>('[data-reveal]').forEach((el) => {
         gsap.from(el, {
           y: 28,
@@ -103,12 +74,11 @@ export function HomePage() {
 
   return (
     <div ref={pageRef} className="min-h-screen bg-ivory-100 text-charcoal-900">
-      <Navbar />
+      <Navbar isDarkStage={isDarkStage} />
       <main>
-        <HeroSection scrollProgressRef={scrollProgressRef} />
+        <ScrollFilm onDarkStageChange={setIsDarkStage} />
         <IntroductionSection />
         <ArchitectureSection />
-        <ResidencesSection />
         <AmenitiesSection />
         <LocationSection />
         <EnquirySection />

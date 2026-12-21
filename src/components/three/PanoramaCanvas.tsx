@@ -1,8 +1,8 @@
 import { OrbitControls } from '@react-three/drei'
 import { Canvas } from '@react-three/fiber'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import * as THREE from 'three'
-import { THREE_CONFIG, type QualityTier } from '../../config/three'
+import { registerWebGLRenderer, THREE_CONFIG, type QualityTier } from '../../config/three'
 
 interface PanoramaCanvasProps {
   imageUrl: string
@@ -72,10 +72,26 @@ export default function PanoramaCanvas({
   prefersReducedMotion,
 }: PanoramaCanvasProps) {
   const quality = THREE_CONFIG.quality[qualityTier]
+  const glRef = useRef<THREE.WebGLRenderer | null>(null)
+  const unregisterRendererRef = useRef<(() => void) | null>(null)
+
+  useEffect(() => {
+    return () => {
+      unregisterRendererRef.current?.()
+      unregisterRendererRef.current = null
+      glRef.current?.dispose()
+      glRef.current = null
+    }
+  }, [])
 
   return (
     <Canvas
       dpr={quality.dpr}
+      onCreated={({ gl }) => {
+        glRef.current = gl
+        unregisterRendererRef.current?.()
+        unregisterRendererRef.current = registerWebGLRenderer('PanoramaCanvas')
+      }}
       gl={{
         antialias: quality.antialias,
         alpha: false,

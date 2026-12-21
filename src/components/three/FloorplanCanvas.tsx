@@ -1,8 +1,8 @@
 import { Environment, Lightformer, OrbitControls, useGLTF } from '@react-three/drei'
 import { Canvas } from '@react-three/fiber'
-import { Suspense, useMemo } from 'react'
+import { Suspense, useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
-import { THREE_CONFIG, type QualityTier } from '../../config/three'
+import { registerWebGLRenderer, THREE_CONFIG, type QualityTier } from '../../config/three'
 import { ThreeErrorBoundary } from './SceneLoader'
 
 interface FloorplanCanvasProps {
@@ -48,11 +48,27 @@ export default function FloorplanCanvas({
   prefersReducedMotion,
 }: FloorplanCanvasProps) {
   const quality = THREE_CONFIG.quality[qualityTier]
+  const glRef = useRef<THREE.WebGLRenderer | null>(null)
+  const unregisterRendererRef = useRef<(() => void) | null>(null)
+
+  useEffect(() => {
+    return () => {
+      unregisterRendererRef.current?.()
+      unregisterRendererRef.current = null
+      glRef.current?.dispose()
+      glRef.current = null
+    }
+  }, [])
 
   return (
     <Canvas
       dpr={quality.dpr}
       shadows={quality.shadows ? { type: THREE.PCFShadowMap } : false}
+      onCreated={({ gl }) => {
+        glRef.current = gl
+        unregisterRendererRef.current?.()
+        unregisterRendererRef.current = registerWebGLRenderer('FloorplanCanvas')
+      }}
       gl={{
         antialias: quality.antialias,
         alpha: false,
