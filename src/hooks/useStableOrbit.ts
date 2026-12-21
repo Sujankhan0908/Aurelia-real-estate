@@ -34,9 +34,9 @@ export interface StableOrbitStepResult {
 
 /**
  * Shared stable-orbit controller for both the Hero Tower and the Floor Plan stage.
- * Guarantees only one controller writes camera.position / controls.target per frame,
- * locks distance (minDistance === maxDistance) around the Box3 center, and coordinates
- * overlay suppression (150ms out, 250ms settle, 200ms in) and 600ms scroll handoff.
+ * Stores user drag as relative (yaw, pitch) offsets around the Box3 center,
+ * decays offsets exponentially over ~600ms on scroll change while always evaluating
+ * the scripted curve at current progress, and clears handoff flags outside orbit stages.
  */
 export function useStableOrbit({
   prefersReducedMotion,
@@ -53,11 +53,17 @@ export function useStableOrbit({
       activeKind: null as OrbitStageKind | null,
       fitDist: 10,
       dragScrollW: 0,
-      blendElapsed: 0,
-      blendStartPos: new THREE.Vector3(),
-      blendStartQuat: new THREE.Quaternion(),
+      yawOffset: 0,
+      pitchOffset: 0,
       blendedPos: new THREE.Vector3(),
       blendedQuat: new THREE.Quaternion(),
+      tmpCurRel: new THREE.Vector3(),
+      tmpScrRel: new THREE.Vector3(),
+      tmpCurSph: new THREE.Spherical(),
+      tmpScrSph: new THREE.Spherical(),
+      tmpRight: new THREE.Vector3(),
+      tmpMat: new THREE.Matrix4(),
+      worldUp: new THREE.Vector3(0, 1, 0),
       wasDragging: false,
       releaseElapsed: 1,
       dragLastTime: 0,
@@ -147,7 +153,26 @@ export function useStableOrbit({
         invalidate()
       }
 
-      // 2. Compute locked distance & polar limits for the active stage
+      // 2. Clear handoff flags immediately when film leaves active orbit regions (and not actively blending)
+      if (stageKind === null && s.mode === 'holding') {
+        isUserDraggingRef.current = false
+        isFloorDraggingRef.current = false
+        s.wasDragging = false
+        suppressFactorRef.current = 1
+        s.tmpCurRel.subVectors(camera.position, pivotWorld)
+        s.tmpScrRel.subVectors(scriptedPos, pivotWorld)
+        s.tmpCurSph.setFromVector3(s.tmpCurRel)
+        s.tmpScrSph.setFromVector3(s.tmpScrRel)
+        let dTheta = s.tmpCurSph.theta - s.tmpScrSph.theta
+        while (dTheta > Math.PI) dTheta -= Math.PI * 2
+        while (dTheta < -Math.PI) dTheta += Math.PI * 2
+        s.yawOffset = dTheta
+        s.pitchOffset = s.tmpCurSph.phi - s.tmpScrSph.phi
+        s.mode = 'blending'
+        if (controls) controls.enabled = false
+      }
+
+      // 3. Compute locked distance & polar limits for the active stage
       if (stageKind && s.mode === 'scripted') {
         const d = scriptedPos.distanceTo(pivotWorld)
         if (Number.isFinite(d) && d > 0.5) {
@@ -166,17 +191,24 @@ export function useStableOrbit({
         controls.target.copy(pivotWorld)
       }
 
-      // 3. State machine: holding <-> blending <-> scripted
+      // 4. Holding state: OrbitControls owns camera exclusively
       if (s.mode === 'holding') {
         if (dragging) {
           s.dragScrollW = scrollW
         }
         const scrollMoved = Math.abs(scrollW - s.dragScrollW) > 0.004
-        if (!dragging && (scrollMoved || !stageKind)) {
+        if (!dragging && scrollMoved) {
+          // Capture relative (yaw, pitch) delta from current OrbitControls pose to live scripted pose
+          s.tmpCurRel.subVectors(camera.position, pivotWorld)
+          s.tmpScrRel.subVectors(scriptedPos, pivotWorld)
+          s.tmpCurSph.setFromVector3(s.tmpCurRel)
+          s.tmpScrSph.setFromVector3(s.tmpScrRel)
+          let dTheta = s.tmpCurSph.theta - s.tmpScrSph.theta
+          while (dTheta > Math.PI) dTheta -= Math.PI * 2
+          while (dTheta < -Math.PI) dTheta += Math.PI * 2
+          s.yawOffset = dTheta
+          s.pitchOffset = s.tmpCurSph.phi - s.tmpScrSph.phi
           s.mode = 'blending'
-          s.blendElapsed = 0
-          s.blendStartPos.copy(camera.position)
-          s.blendStartQuat.copy(camera.quaternion)
           if (controls) controls.enabled = false
           invalidate()
         } else if (controls) {
@@ -200,20 +232,46 @@ export function useStableOrbit({
         controls.enabled = stageKind !== null && s.mode !== 'blending'
       }
 
+      // 5. Blending state: exponentially decay relative (yaw, pitch) offset over ~600ms on top of live scripted pose
       if (s.mode === 'blending') {
-        s.blendElapsed += dt
-        const bt = prefersReducedMotion
-          ? 1
-          : Math.max(0, Math.min(1, s.blendElapsed / STABLE_ORBIT_CONFIG.blendDurationSec))
-        const easeBt = 1 - Math.pow(1 - bt, 3)
-        s.blendedPos.lerpVectors(s.blendStartPos, scriptedPos, easeBt)
-        s.blendedQuat.slerpQuaternions(s.blendStartQuat, scriptedQuat, easeBt)
-        if (bt >= 1) {
+        if (prefersReducedMotion) {
+          s.yawOffset = 0
+          s.pitchOffset = 0
+        } else {
+          const rate = 6 / Math.max(STABLE_ORBIT_CONFIG.blendDurationSec / 0.6, 0.1)
+          const decay = Math.exp(-rate * dt)
+          s.yawOffset *= decay
+          s.pitchOffset *= decay
+        }
+
+        if (Math.abs(s.yawOffset) < 0.002 && Math.abs(s.pitchOffset) < 0.002) {
+          s.yawOffset = 0
+          s.pitchOffset = 0
           s.mode = 'scripted'
         } else {
+          s.tmpScrRel.subVectors(scriptedPos, pivotWorld)
+          // Clamp offset magnitude when inside the interior so camera never clips through walls/balustrade
+          const relLen = s.tmpScrRel.length()
+          if (relLen < 3.5) {
+            const maxYaw = Math.max(0.25, (relLen - STABLE_ORBIT_CONFIG.orbitClearance) * 0.45)
+            s.yawOffset = THREE.MathUtils.clamp(s.yawOffset, -maxYaw, maxYaw)
+            s.pitchOffset = THREE.MathUtils.clamp(s.pitchOffset, -0.22, 0.22)
+          }
+          s.tmpScrRel.applyAxisAngle(s.worldUp, s.yawOffset)
+          s.tmpRight.crossVectors(s.worldUp, s.tmpScrRel)
+          if (s.tmpRight.lengthSq() > 1e-6) {
+            s.tmpRight.normalize()
+            s.tmpScrRel.applyAxisAngle(s.tmpRight, s.pitchOffset)
+          }
+          if (relLen < 3.5 && s.tmpScrRel.length() < STABLE_ORBIT_CONFIG.orbitClearance) {
+            s.tmpScrRel.setLength(STABLE_ORBIT_CONFIG.orbitClearance)
+          }
+          s.blendedPos.copy(pivotWorld).add(s.tmpScrRel)
+          s.tmpMat.lookAt(s.blendedPos, pivotWorld, s.worldUp)
+          s.blendedQuat.setFromRotationMatrix(s.tmpMat)
           invalidate()
+          return { owner: 'director', blendedPos: s.blendedPos, blendedQuat: s.blendedQuat }
         }
-        return { owner: 'director', blendedPos: s.blendedPos, blendedQuat: s.blendedQuat }
       }
 
       s.blendedPos.copy(scriptedPos)

@@ -23,6 +23,8 @@ export const STABLE_ORBIT_CONFIG = {
   dragFadeInSec: 0.2,
   /** Minimum pointer travel (px) to treat interaction as a drag rather than a click */
   dragClickThresholdPx: 6,
+  /** Minimum clearance from model bounding center when clamping interior orbit offsets */
+  orbitClearance: 0.45,
   tower: {
     minPolarDeg: 70,
     maxPolarDeg: 95,

@@ -33,6 +33,8 @@ interface FilmDirectorProps {
   enterSequenceRef?: MutableRefObject<EnterSequenceState>
   /** Plan -> Great Room push progress (0..1) */
   floorProgressRef?: MutableRefObject<number>
+  pausedRef?: MutableRefObject<boolean>
+  invalidateRef?: MutableRefObject<(() => void) | null>
   isMobile: boolean
   prefersReducedMotion: boolean
   isUserDraggingRef: MutableRefObject<boolean>
@@ -59,6 +61,8 @@ const damp = (rate: number, dt: number) => 1 - Math.exp(-rate * dt)
 export function FilmDirector({
   enterSequenceRef,
   floorProgressRef,
+  pausedRef,
+  invalidateRef,
   isMobile,
   prefersReducedMotion,
   isUserDraggingRef,
@@ -96,6 +100,7 @@ export function FilmDirector({
       sPost: 0,
       fy: 0,
       init: false,
+      wasPaused: false,
       lastOffX: 1e9,
       lastOffY: 1e9,
       pivotWorld: new THREE.Vector3(),
@@ -103,16 +108,18 @@ export function FilmDirector({
     [],
   )
 
-  // Wake demand frameloop on scroll/resize
+  // Expose synchronous invalidate handle & wake demand frameloop on scroll/resize
   useEffect(() => {
+    if (invalidateRef) invalidateRef.current = invalidate
     const wake = () => invalidate()
     window.addEventListener('scroll', wake, { passive: true })
     window.addEventListener('resize', wake, { passive: true })
     return () => {
+      if (invalidateRef && invalidateRef.current === invalidate) invalidateRef.current = null
       window.removeEventListener('scroll', wake)
       window.removeEventListener('resize', wake)
     }
-  }, [invalidate])
+  }, [invalidate, invalidateRef])
 
   useEffect(() => {
     return () => {
@@ -125,6 +132,10 @@ export function FilmDirector({
 
   useFrame((_, rawDelta) => {
     if (!(camera instanceof THREE.PerspectiveCamera)) return
+    if (pausedRef?.current) {
+      s.wasPaused = true
+      return
+    }
     const dt = Number.isFinite(rawDelta) ? Math.min(Math.max(rawDelta, 0), 0.05) : 0.016
     const seq = enterSequenceRef?.current
     let u = seq && Number.isFinite(seq.u) ? clamp01(seq.u) : 0
@@ -136,18 +147,24 @@ export function FilmDirector({
       if (o?.post !== undefined) post = o.post
     }
 
-    // Progress smoothing (frame-rate independent; the camera is a pure function of the result)
-    if (!s.init) {
+    // Single smoothing source (ScrollTrigger scrub 0.8); snap immediately on init or wake from pause
+    const wokeFromPause = s.wasPaused
+    if (!s.init || wokeFromPause) {
+      if (wokeFromPause && ENTER_FLOOR_CONFIG.enterDebug) {
+        console.warn('[FilmDirector] Snapped damped state on wake-up', { u, post })
+      }
+      s.wasPaused = false
       s.sU = u
       s.sPost = post
       s.fy = floorToWorldY(floor)
+    } else {
+      const k = damp(ENTER_FLOOR_CONFIG.cameraDamp, dt)
+      s.sU += (u - s.sU) * k
+      s.sPost += (post - s.sPost) * k
+      if (Math.abs(u - s.sU) < 1e-5) s.sU = u
+      if (Math.abs(post - s.sPost) < 1e-5) s.sPost = post
+      s.fy += (floorToWorldY(floor) - s.fy) * k
     }
-    const k = damp(ENTER_FLOOR_CONFIG.progressSmoothing, dt)
-    s.sU += (u - s.sU) * k
-    s.sPost += (post - s.sPost) * k
-    if (Math.abs(u - s.sU) < 1e-5) s.sU = u
-    if (Math.abs(post - s.sPost) < 1e-5) s.sPost = post
-    s.fy += (floorToWorldY(floor) - s.fy) * damp(6, dt)
 
     const aspect = size.width / Math.max(size.height, 1)
     const radius = Number.isFinite(boundingRadiusRef.current) ? boundingRadiusRef.current : 3.35
@@ -162,13 +179,13 @@ export function FilmDirector({
     s.rig.sample(w, pose)
     s.rig.orientation(pose, s.q)
 
-    // Keep demand frameloop alive while scroll is settling
+    // Keep demand frameloop alive while light jitter-damp settles
     if (Math.abs(u - s.sU) > 1e-4 || Math.abs(post - s.sPost) > 1e-4) {
       invalidate()
     }
 
     const stageKind: OrbitStageKind | null =
-      s.sU <= 0.02 ? 'tower' : s.sU >= 0.99 && s.sPost <= 0.35 ? 'floor' : null
+      u <= 0.02 ? 'tower' : u >= 0.99 && post <= 0.35 ? 'floor' : null
     if (stageKind === 'tower') {
       s.pivotWorld.copy(towerCenterRef.current)
     } else if (stageKind === 'floor') {
@@ -187,8 +204,7 @@ export function FilmDirector({
 
     if (orbitRes.owner === 'director') {
       camera.position.copy(orbitRes.blendedPos)
-      if (!s.init) camera.quaternion.copy(orbitRes.blendedQuat)
-      else camera.quaternion.slerp(orbitRes.blendedQuat, damp(ENTER_FLOOR_CONFIG.orientationSmoothing, dt))
+      camera.quaternion.copy(orbitRes.blendedQuat)
     }
 
     if (Math.abs(camera.fov - pose.fov) > 0.01 || s.lastOffX !== pose.offsetX || s.lastOffY !== pose.offsetY || !s.init) {
@@ -212,8 +228,8 @@ export function FilmDirector({
     camera.updateMatrixWorld()
     s.init = true
 
-    // Phases
-    const ph = samplePhases(s.sU, s.phases)
+    // Phases & group visibility are a pure function of CURRENT target u (never damped state)
+    const ph = samplePhases(u, s.phases)
     const lightScale = THREE.MathUtils.lerp(1, 0.38, ph.dusk)
     s.dir.set(0, 0, -1).applyQuaternion(camera.quaternion)
     s.camRight.crossVectors(s.up, s.dir).normalize()

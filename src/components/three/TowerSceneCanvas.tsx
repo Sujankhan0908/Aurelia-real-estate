@@ -47,12 +47,14 @@ interface FloorScannerProps {
   isUserDraggingRef: MutableRefObject<boolean>
   suppressFactorRef: MutableRefObject<number>
   paused: boolean
+  pausedRef?: MutableRefObject<boolean>
   prefersReducedMotion: boolean
   activeFloor: number | null
   clickTransitionRef?: MutableRefObject<TowerClickTransitionState>
   enterSequenceRef?: MutableRefObject<EnterSequenceState>
   scannerDomRefs?: MutableRefObject<TowerScannerDomRefs>
   cardOverlayRefs: MutableRefObject<CardOverlayRefs>
+  onFloorHover?: (floor: number | null) => void
   onFloorClick?: (floor: number) => void
 }
 
@@ -70,12 +72,14 @@ function FloorScanner({
   isUserDraggingRef,
   suppressFactorRef,
   paused,
+  pausedRef,
   prefersReducedMotion,
   activeFloor,
   clickTransitionRef,
   enterSequenceRef,
   scannerDomRefs,
   cardOverlayRefs,
+  onFloorHover,
   onFloorClick,
 }: FloorScannerProps) {
   const { camera, gl, invalidate } = useThree()
@@ -83,6 +87,7 @@ function FloorScanner({
   const bandMatRef = useRef<THREE.MeshStandardMaterial>(null)
   const pulseRingRef = useRef<THREE.Mesh>(null)
   const pulseMatRef = useRef<THREE.MeshStandardMaterial>(null)
+  const prevHoverActiveRef = useRef(false)
 
   const bandYRef = useRef(floorToWorldY(THREE_CONFIG.towerFloors.featured))
   const bandOpacityRef = useRef(0)
@@ -335,7 +340,7 @@ function FloorScanner({
   }, [gl])
 
   useFrame((_, delta) => {
-    if (paused) return
+    if (paused || pausedRef?.current) return
 
     const rawSuppress = suppressFactorRef.current
     const suppressAlpha = prefersReducedMotion ? (rawSuppress < 0.5 ? 0 : 1) : rawSuppress
@@ -448,6 +453,10 @@ function FloorScanner({
       hoverActiveRef.current = false
       touchShowUntilRef.current = 0
     }
+    if (hoverActiveRef.current && !prevHoverActiveRef.current) {
+      onFloorHover?.(targetFloorRef.current)
+    }
+    prevHoverActiveRef.current = hoverActiveRef.current
 
     gl.domElement.style.cursor =
       isFinePointer && hoverActiveRef.current && !isUserDraggingRef.current && !isClickingIn && !isSeqActive
@@ -673,7 +682,7 @@ function TowerWarmupAndPerf({
   enterSequenceRef?: MutableRefObject<EnterSequenceState>
   perfHudRef: MutableRefObject<HTMLDivElement | null>
 }) {
-  const { gl } = useThree()
+  const { gl, scene, camera } = useThree()
   const warmedUpRef = useRef(false)
   const lastTimeRef = useRef(performance.now())
   const curDprRef = useRef(maxDpr)
@@ -685,12 +694,67 @@ function TowerWarmupAndPerf({
     count: 0,
     worst: 0,
   })
+  const hitchHistoryRef = useRef<{
+    times: number[]
+    over20: number
+    over33: number
+    hitches: Array<{ dtMs: number; u: number }>
+  }>({ times: [], over20: 0, over33: 0, hitches: [] })
   const loggedInfoRef = useRef(false)
+
+  useEffect(() => {
+    if (!ENTER_FLOOR_CONFIG.perfDebug || typeof window === 'undefined') return
+    const h = hitchHistoryRef.current
+    ;(window as unknown as { __perfReport?: () => unknown }).__perfReport = () => {
+      const sorted = [...h.times].sort((a, b) => a - b)
+      const count = sorted.length
+      const avgMs = count > 0 ? sorted.reduce((acc, v) => acc + v, 0) / count : 0
+      const p95Ms = count > 0 ? sorted[Math.min(count - 1, Math.floor(count * 0.95))] : 0
+      const worstMs = count > 0 ? sorted[count - 1] : 0
+      const top10 = [...h.hitches].sort((a, b) => b.dtMs - a.dtMs).slice(0, 10)
+      return {
+        frames: count,
+        avgMs: Number(avgMs.toFixed(2)),
+        p95Ms: Number(p95Ms.toFixed(2)),
+        worstMs: Number(worstMs.toFixed(2)),
+        countOver20ms: h.over20,
+        countOver33ms: h.over33,
+        top10Hitches: top10,
+      }
+    }
+    return () => {
+      delete (window as unknown as { __perfReport?: () => unknown }).__perfReport
+    }
+  }, [])
 
   useFrame(() => {
     if (decodedRef.current && !warmedUpRef.current) {
       warmedUpRef.current = true
       onFirstFrameReady?.()
+
+      // Off-critical-path shader & texture GPU upload during idle time after first frame
+      const runIdleWarmup = () => {
+        try {
+          gl.compile(scene, camera)
+          scene.traverse((obj) => {
+            if (obj instanceof THREE.Mesh) {
+              const m = obj.material as THREE.MeshStandardMaterial
+              for (const t of [m.map, m.normalMap, m.roughnessMap, m.metalnessMap, m.emissiveMap, m.aoMap]) {
+                if (t) gl.initTexture(t)
+              }
+            }
+          })
+        } catch {
+          /* best-effort warmup */
+        }
+      }
+      const ric = (window as unknown as { requestIdleCallback?: (cb: () => void) => void }).requestIdleCallback
+      if (typeof ric === 'function') {
+        ric(runIdleWarmup)
+      } else {
+        window.setTimeout(runIdleWarmup, 120)
+      }
+
       if (ENTER_FLOOR_CONFIG.perfDebug && !loggedInfoRef.current) {
         loggedInfoRef.current = true
         console.info('[PerfDebug Tower]', {
@@ -705,6 +769,21 @@ function TowerWarmupAndPerf({
     const now = performance.now()
     const dtMs = Math.min(100, Math.max(1, now - lastTimeRef.current))
     lastTimeRef.current = now
+
+    if (ENTER_FLOOR_CONFIG.perfDebug) {
+      const h = hitchHistoryRef.current
+      h.times.push(dtMs)
+      if (h.times.length > 3000) h.times.shift()
+      if (dtMs > 20) {
+        h.over20 += 1
+        h.hitches.push({
+          dtMs: Number(dtMs.toFixed(1)),
+          u: Number((enterSequenceRef?.current.u ?? 0).toFixed(3)),
+        })
+        if (h.hitches.length > 60) h.hitches.shift()
+      }
+      if (dtMs > 33) h.over33 += 1
+    }
 
     // Adaptive DPR: drop 1.5 -> 1.25 -> 1.0 when frame time > 20ms, restore when < 14ms
     if (dtMs > 20) {
@@ -721,7 +800,7 @@ function TowerWarmupAndPerf({
     } else if (dtMs < 14) {
       fastFramesRef.current += 1
       slowFramesRef.current = 0
-      if (fastFramesRef.current >= 24 && curDprRef.current < maxDpr) {
+      if (fastFramesRef.current >= 30 && curDprRef.current < maxDpr) {
         fastFramesRef.current = 0
         const nextDpr = curDprRef.current < 1.1 ? Math.min(1.25, maxDpr) : maxDpr
         curDprRef.current = nextDpr
@@ -771,8 +850,11 @@ export default function TowerSceneCanvas({
   onInteriorLoaded,
   onModelLoaded,
   paused = false,
+  pausedRef,
+  invalidateRef,
   activeFloor = null,
   scannerDomRefs,
+  onFloorHover,
   onFloorClick,
   qualityTier,
   prefersReducedMotion,
@@ -829,7 +911,7 @@ export default function TowerSceneCanvas({
   return (
     <div className="relative h-full w-full">
       <Canvas
-      frameloop={paused ? 'never' : 'demand'}
+      frameloop="demand"
       dpr={quality.dpr}
       shadows={quality.shadows ? { type: THREE.PCFShadowMap } : false}
       onCreated={({ gl }) => {
@@ -963,18 +1045,22 @@ export default function TowerSceneCanvas({
         isUserDraggingRef={isUserDraggingRef}
         suppressFactorRef={suppressFactorRef}
         paused={paused}
+        pausedRef={pausedRef}
         prefersReducedMotion={prefersReducedMotion}
         activeFloor={activeFloor}
         clickTransitionRef={clickTransitionRef}
         enterSequenceRef={enterSequenceRef}
         scannerDomRefs={scannerDomRefs}
         cardOverlayRefs={cardOverlayRefs}
+        onFloorHover={onFloorHover}
         onFloorClick={onFloorClick}
       />
 
       <FilmDirector
         enterSequenceRef={enterSequenceRef}
         floorProgressRef={floorProgressRef}
+        pausedRef={pausedRef}
+        invalidateRef={invalidateRef}
         isMobile={isMobile}
         prefersReducedMotion={prefersReducedMotion}
         isUserDraggingRef={isUserDraggingRef}

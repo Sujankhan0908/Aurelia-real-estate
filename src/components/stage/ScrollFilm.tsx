@@ -85,7 +85,10 @@ export function ScrollFilm({ onDarkStageChange }: ScrollFilmProps) {
   const isLowTierOrNoWebGL = qualityTier === 'low' || !hasWebGLSupport()
 
   const [towerLoaded, setTowerLoaded] = useState(false)
-  const [towerPaused, setTowerPaused] = useState(false)
+  const towerPausedRef = useRef(false)
+  const invalidateRef = useRef<(() => void) | null>(null)
+  const pendingProgressRef = useRef<number | null>(null)
+  const rafBatchRef = useRef<number | null>(null)
   const [floorActive, setFloorActive] = useState(false)
   const [floorLoadFailed] = useState(false)
   const [pinsVisible, setPinsVisible] = useState(false)
@@ -95,6 +98,15 @@ export function ScrollFilm({ onDarkStageChange }: ScrollFilmProps) {
   const [fallbackImageExists, setFallbackImageExists] = useState<boolean | null>(null)
   const [activePanoramaRoomId, setActivePanoramaRoomId] = useState<RoomId | null>(null)
   const [selectedFloor, setSelectedFloor] = useState<number>(THREE_CONFIG.towerFloors.featured)
+
+  const selectedFloorRef = useRef(selectedFloor)
+  selectedFloorRef.current = selectedFloor
+  const prefersReducedMotionRef = useRef(prefersReducedMotion)
+  prefersReducedMotionRef.current = prefersReducedMotion
+  const floorLoadFailedRef = useRef(floorLoadFailed)
+  floorLoadFailedRef.current = floorLoadFailed
+  const isLowTierOrNoWebGLRef = useRef(isLowTierOrNoWebGL)
+  isLowTierOrNoWebGLRef.current = isLowTierOrNoWebGL
   const [fontsReady, setFontsReady] = useState<boolean>(
     () => typeof document === 'undefined' || !('fonts' in document),
   )
@@ -103,6 +115,7 @@ export function ScrollFilm({ onDarkStageChange }: ScrollFilmProps) {
 
   const coverReady = (fontsReady && (towerLoaded || isLowTierOrNoWebGL)) || coverTimedOut
 
+  // Check if /images/floor-plan.png exists for low-tier / no-WebGL fallback
   useEffect(() => {
     let active = true
     if (typeof document !== 'undefined' && 'fonts' in document) {
@@ -123,6 +136,7 @@ export function ScrollFilm({ onDarkStageChange }: ScrollFilmProps) {
     }
   }, [])
 
+  // Check if /images/floor-plan.png exists for low-tier / no-WebGL fallback
   useEffect(() => {
     if (!coverReady) return
     const fadeTimer = window.setTimeout(() => {
@@ -201,6 +215,34 @@ export function ScrollFilm({ onDarkStageChange }: ScrollFilmProps) {
     ScrollTrigger.refresh()
   }, [])
 
+  // Off-critical-path idle pre-decode for room panorama images after hero tower has loaded
+  useEffect(() => {
+    if (!towerLoaded) return
+    let cancelled = false
+    const predecodeRooms = () => {
+      if (cancelled) return
+      for (const scene of ROOM_STAGE_SCENES) {
+        const img = new Image()
+        img.decoding = 'async'
+        ;(img as unknown as { fetchPriority?: string }).fetchPriority = 'low'
+        img.src = scene.imageUrl
+        img.decode?.().catch(() => {})
+      }
+    }
+    const ric = (window as unknown as { requestIdleCallback?: (cb: () => void) => void }).requestIdleCallback
+    if (typeof ric === 'function') {
+      ric(predecodeRooms)
+    } else {
+      const tid = window.setTimeout(predecodeRooms, 250)
+      return () => {
+        cancelled = true
+        window.clearTimeout(tid)
+      }
+    }
+    return () => {
+      cancelled = true
+    }
+  }, [towerLoaded])
   // Check if /images/floor-plan.png exists for low-tier / no-WebGL fallback
   useEffect(() => {
     if (!isLowTierOrNoWebGL) return
@@ -219,11 +261,25 @@ export function ScrollFilm({ onDarkStageChange }: ScrollFilmProps) {
     }
   }, [isLowTierOrNoWebGL])
 
+  const handleHeroFloorHover = useCallback((floor: number | null) => {
+    if (floor !== null && enterSequenceRef.current.u < ENTER_FLOOR_CONFIG.clickResetU && hasClickedFloorRef.current) {
+      hasClickedFloorRef.current = false
+      selectedFloorStore.floor = THREE_CONFIG.towerFloors.featured
+      selectedFloorStore.fromInteraction = false
+      if (selectedFloorRef.current !== THREE_CONFIG.towerFloors.featured) {
+        selectedFloorRef.current = THREE_CONFIG.towerFloors.featured
+        setSelectedFloor(THREE_CONFIG.towerFloors.featured)
+      }
+    }
+  }, [])
+
   const applyFilmProgress = useCallback(
     (rawP: number) => {
       const p = Number.isFinite(rawP) ? clamp01(rawP) : 0
       const { segments, blur, scale, driftPercent } = FILM_TRANSITION_CONFIG
-      const { windows, flyIn, riseAndTilt } = ENTER_FLOOR_CONFIG
+      const { windows, flyIn, riseAndTilt, clickResetU } = ENTER_FLOOR_CONFIG
+      const reducedMotion = prefersReducedMotionRef.current
+      const fallbackOnly = reducedMotion || floorLoadFailedRef.current || isLowTierOrNoWebGLRef.current
 
       // Film progress u (0 -> 1 across p = 0 -> segments.floorToRoomStart)
       const u = clamp01(p / Math.max(segments.floorToRoomStart, 0.001))
@@ -233,12 +289,16 @@ export function ScrollFilm({ onDarkStageChange }: ScrollFilmProps) {
       enterSequenceRef.current.u = u
       enterSequenceRef.current.floor = activeFloor
 
-      if (u <= 0.01 && hasClickedFloorRef.current && !clickCleanupRef.current) {
+      if (u < clickResetU && hasClickedFloorRef.current && !clickCleanupRef.current) {
         hasClickedFloorRef.current = false
         selectedFloorStore.floor = THREE_CONFIG.towerFloors.featured
         selectedFloorStore.fromInteraction = false
-        setSelectedFloor(THREE_CONFIG.towerFloors.featured)
-      } else if (u > 0.01 && selectedFloorStore.floor !== selectedFloor) {
+        if (selectedFloorRef.current !== THREE_CONFIG.towerFloors.featured) {
+          selectedFloorRef.current = THREE_CONFIG.towerFloors.featured
+          setSelectedFloor(THREE_CONFIG.towerFloors.featured)
+        }
+      } else if (u >= clickResetU && selectedFloorStore.floor !== selectedFloorRef.current) {
+        selectedFloorRef.current = selectedFloorStore.floor
         setSelectedFloor(selectedFloorStore.floor)
       }
 
@@ -248,6 +308,13 @@ export function ScrollFilm({ onDarkStageChange }: ScrollFilmProps) {
           Math.max(segments.floorToRoomEnd - segments.floorToRoomStart, 0.001),
       )
       floorProgressRef.current = floorPostP
+
+      // Wake 3D canvas synchronously in the same tick that progress changes
+      const willPauseTower = !reducedMotion && floorPostP >= 0.999
+      towerPausedRef.current = willPauseTower
+      if (!willPauseTower) {
+        invalidateRef.current?.()
+      }
 
       // 1. Page background: Champagne Ivory (#FAF7F2) -> Warm Beige (#EBE3D5) for plan -> Room Dark (#11100F)
       const stageBgT = smoothstepLocal(windows.dusk.start, windows.dusk.end, u)
@@ -293,16 +360,13 @@ export function ScrollFilm({ onDarkStageChange }: ScrollFilmProps) {
 
         duskFactorRef.current = 0
         // Keep 3D floor model fully visible during descent into Great Room; crossfade only as panorama dissolves in
-        const towerOpacity = prefersReducedMotion ? 1 : 1 - smoothstepLocal(0.6, 1.0, floorPostP)
+        const towerOpacity = reducedMotion ? 1 : 1 - smoothstepLocal(0.6, 1.0, floorPostP)
         towerEl.style.opacity = towerOpacity.toFixed(4)
         towerEl.style.transform = 'none'
         towerEl.style.filter = 'none'
         towerEl.style.visibility = towerOpacity <= 0.001 ? 'hidden' : 'visible'
         towerEl.style.pointerEvents =
           (u < 0.02 || (u >= 0.85 && floorPostP < 0.45)) && towerOpacity > 0.35 ? 'auto' : 'none'
-
-        const shouldPauseTower = towerOpacity <= 0.001
-        setTowerPaused((prev) => (prev !== shouldPauseTower ? shouldPauseTower : prev))
       }
 
       // 3. Floor info panel (DOM overlay above the single 3D canvas) + pins
@@ -313,7 +377,6 @@ export function ScrollFilm({ onDarkStageChange }: ScrollFilmProps) {
             Math.max(riseAndTilt.panelFadeInEnd - riseAndTilt.panelFadeInStart, 0.001),
         )
         const panelOut = 1 - clamp01(floorPostP / 0.45)
-        const fallbackOnly = prefersReducedMotion || floorLoadFailed || isLowTierOrNoWebGL
         const layerOpacity = fallbackOnly
           ? clamp01((u - windows.reveal.start) / 0.12) * (1 - floorPostP)
           : panelIn * panelOut
@@ -351,14 +414,14 @@ export function ScrollFilm({ onDarkStageChange }: ScrollFilmProps) {
           sc = scale.roomEntryStart + (1.0 - scale.roomEntryStart) * entryT
           bl = blur.roomEntryPx * (1 - entryT)
         } else {
-          const u = roomNorm * (roomCount - 1) - i
-          const absU = Math.abs(u)
+          const rU = roomNorm * (roomCount - 1) - i
+          const absU = Math.abs(rU)
           opacity = clamp01((0.75 - absU) / 0.45)
           sc =
-            u < 0
-              ? 1 + (1 - scale.roomIncoming) * u // 0.9 -> 1.0
-              : 1 + (scale.roomOutgoing - 1) * u // 1.0 -> 1.3
-          // Blur peak of ~8px at crossfade midpoint (|u| ~ 0.45)
+            rU < 0
+              ? 1 + (1 - scale.roomIncoming) * rU // 0.9 -> 1.0
+              : 1 + (scale.roomOutgoing - 1) * rU // 1.0 -> 1.3
+          // Blur peak of ~8px at crossfade midpoint (|rU| ~ 0.45)
           const midProximity = clamp01(1 - Math.abs(absU - 0.45) / 0.35)
           bl = absU > 0.12 && opacity > 0 ? blur.roomCrossfadePeakPx * midProximity : 0
         }
@@ -366,17 +429,72 @@ export function ScrollFilm({ onDarkStageChange }: ScrollFilmProps) {
         roomEl.style.opacity = opacity.toFixed(4)
         roomEl.style.transform = `scale(${sc.toFixed(4)})`
         roomEl.style.filter = bl > 0.05 ? `blur(${bl.toFixed(2)}px)` : 'none'
+        roomEl.style.willChange = opacity > 0.001 ? 'opacity, transform, filter' : 'auto'
         roomEl.style.visibility = opacity <= 0.001 ? 'hidden' : 'visible'
         roomEl.style.pointerEvents = opacity > 0.35 ? 'auto' : 'none'
 
         // Sideways drift (~6%) + push-in (1.0 -> 1.08) while current
         if (roomImg && opacity > 0) {
-          const u = roomNorm * (roomCount - 1) - i
-          const pushT = clamp01((u + 0.75) / 1.5)
+          const rU = roomNorm * (roomCount - 1) - i
+          const pushT = clamp01((rU + 0.75) / 1.5)
           const pushScale = 1 + (scale.roomPushIn - 1) * pushT
           const driftX = sceneCfg.initialXPercent - driftPercent * pushT
           roomImg.style.transform = `scale(${pushScale.toFixed(4)})`
           roomImg.style.objectPosition = `${driftX.toFixed(2)}% 50%`
+        }
+      }
+
+      // 5. Safety nets at exact boundary endpoints (p <= 0.01 and p >= 0.99)
+      if (p <= 0.01) {
+        enterSequenceRef.current.u = 0
+        floorProgressRef.current = 0
+        heroProgressRef.current = 0
+        duskFactorRef.current = 0
+        towerPausedRef.current = false
+        if (bgRef.current) bgRef.current.style.backgroundColor = '#FAF7F2'
+        onDarkStageChange(false)
+        if (towerEl) {
+          towerEl.style.opacity = '1'
+          towerEl.style.visibility = 'visible'
+          towerEl.style.pointerEvents = 'auto'
+          if (!clickTransitionRef.current.active) {
+            towerEl.querySelectorAll<HTMLElement>('[data-hero-fade]').forEach((el) => {
+              el.style.opacity = '1'
+            })
+            const sliderEl = towerEl.querySelector<HTMLElement>('[role="slider"]')
+            if (sliderEl) sliderEl.style.opacity = '1'
+          }
+          const captionEl = towerEl.querySelector<HTMLElement>('[data-hero-caption]')
+          if (captionEl) captionEl.style.opacity = '0'
+        }
+        if (floorEl) {
+          floorEl.style.opacity = '0'
+          floorEl.style.visibility = 'hidden'
+        }
+        if (floorPanelRef.current) floorPanelRef.current.style.opacity = '0'
+        for (let i = 0; i < roomCount; i++) {
+          const rEl = roomLayerRefs.current[i]
+          if (rEl) {
+            rEl.style.opacity = '0'
+            rEl.style.visibility = 'hidden'
+            rEl.style.pointerEvents = 'none'
+          }
+        }
+        invalidateRef.current?.()
+      } else if (p >= 0.99) {
+        enterSequenceRef.current.u = 1
+        floorProgressRef.current = 1
+        towerPausedRef.current = !reducedMotion
+        if (bgRef.current) bgRef.current.style.backgroundColor = '#11100F'
+        onDarkStageChange(true)
+        if (towerEl && !reducedMotion) {
+          towerEl.style.opacity = '0'
+          towerEl.style.visibility = 'hidden'
+          towerEl.style.pointerEvents = 'none'
+        }
+        if (floorEl) {
+          floorEl.style.opacity = '0'
+          floorEl.style.visibility = 'hidden'
         }
       }
 
@@ -400,6 +518,7 @@ export function ScrollFilm({ onDarkStageChange }: ScrollFilmProps) {
     [onDarkStageChange],
   )
 
+  // Check if /images/floor-plan.png exists for low-tier / no-WebGL fallback
   useEffect(() => {
     const filmEl = filmRef.current
     if (!filmEl) return
@@ -428,7 +547,7 @@ export function ScrollFilm({ onDarkStageChange }: ScrollFilmProps) {
         start: 'top top',
         end: FILM_TRANSITION_CONFIG.totalScrollEnd,
         pin: true,
-        scrub: FILM_TRANSITION_CONFIG.scrub,
+        scrub: FILM_TRANSITION_CONFIG.scrollSmoothness,
         anticipatePin: 1,
         onEnter: () => setRailVisible(true),
         onEnterBack: () => setRailVisible(true),
@@ -442,7 +561,28 @@ export function ScrollFilm({ onDarkStageChange }: ScrollFilmProps) {
         },
         onUpdate: (self) => {
           const safeProgress = Number.isFinite(self.progress) ? self.progress : 0
-          applyFilmProgress(safeProgress)
+          // Update 3D progress & wake canvas synchronously in the same tick; coalesce DOM writes into 1 rAF
+          const { segments } = FILM_TRANSITION_CONFIG
+          const uNow = clamp01(safeProgress / Math.max(segments.floorToRoomStart, 0.001))
+          const postNow = clamp01(
+            (safeProgress - segments.floorToRoomStart) /
+              Math.max(segments.floorToRoomEnd - segments.floorToRoomStart, 0.001),
+          )
+          enterSequenceRef.current.u = uNow
+          floorProgressRef.current = postNow
+          if (prefersReducedMotionRef.current || postNow < 0.999) {
+            towerPausedRef.current = false
+            invalidateRef.current?.()
+          }
+
+          pendingProgressRef.current = safeProgress
+          if (rafBatchRef.current === null) {
+            rafBatchRef.current = window.requestAnimationFrame(() => {
+              rafBatchRef.current = null
+              const nextP = pendingProgressRef.current
+              if (nextP !== null) applyFilmProgress(nextP)
+            })
+          }
         },
       })
     }, filmRef)
@@ -455,6 +595,10 @@ export function ScrollFilm({ onDarkStageChange }: ScrollFilmProps) {
     }
 
     return () => {
+      if (rafBatchRef.current !== null) {
+        window.cancelAnimationFrame(rafBatchRef.current)
+        rafBatchRef.current = null
+      }
       clickCleanupRef.current?.()
       onDarkStageChange(false)
       ctx.revert()
@@ -622,8 +766,10 @@ export function ScrollFilm({ onDarkStageChange }: ScrollFilmProps) {
             pinsVisible={pinsVisible}
             onSelectRoom={setActivePanoramaRoomId}
             onModelLoaded={handleTowerLoaded}
-            paused={towerPaused}
+            pausedRef={towerPausedRef}
+            invalidateRef={invalidateRef}
             transparentBg
+            onFloorHover={handleHeroFloorHover}
             onFloorClick={handleHeroFloorClick}
           />
         </div>
@@ -771,6 +917,9 @@ export function ScrollFilm({ onDarkStageChange }: ScrollFilmProps) {
                   }}
                   src={scene.imageUrl}
                   alt={scene.title}
+                  width={1920}
+                  height={1080}
+                  decoding="async"
                   loading="lazy"
                   style={{ objectPosition: `${scene.initialXPercent}% 50%` }}
                   className="h-full w-full object-cover will-change-transform"

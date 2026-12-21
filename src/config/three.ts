@@ -99,6 +99,10 @@ export interface TowerSceneContract {
   onModelLoaded?: () => void
   /** Pause R3F frameloop when tower canvas is hidden */
   paused?: boolean
+  /** Imperative pause ref checked inside useFrame so frameloop stays 'demand' */
+  pausedRef?: MutableRefObject<boolean>
+  /** Imperative invalidate handle populated by the 3D scene for same-tick scroll wake-up */
+  invalidateRef?: MutableRefObject<(() => void) | null>
   /** Currently hovered or keyboard-focused floor (1..40) */
   activeFloor?: number | null
   /** Mutable click-in transition state (1.4s move into clicked floor) */

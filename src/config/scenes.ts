@@ -12,10 +12,10 @@ export interface WindowRange {
 export const ENTER_FLOOR_CONFIG = {
   /** Total ScrollTrigger pin length across the unified film */
   totalScrollVh: '+=1200%',
-  /** Frame-rate independent smoothing rate (1/s) applied to the scroll-driven film progress */
-  progressSmoothing: 12,
-  /** Frame-rate independent smoothing rate (1/s) for camera orientation (quaternion slerp) */
-  orientationSmoothing: 14,
+  /** Very light camera jitter-absorption damp (>= 30; ScrollTrigger scrub 0.8 is the single smoothing stage) */
+  cameraDamp: 36,
+  /** Film progress u threshold below which a clicked floor selection resets back to featured */
+  clickResetU: 0.05,
 
   windows: {
     /** Facade dissolves open around the selected floor (champagne-lit edge) */

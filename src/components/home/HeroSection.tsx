@@ -21,7 +21,10 @@ interface HeroSectionProps {
   onSelectRoom?: (roomId: RoomId) => void
   onModelLoaded?: () => void
   paused?: boolean
+  pausedRef?: MutableRefObject<boolean>
+  invalidateRef?: MutableRefObject<(() => void) | null>
   transparentBg?: boolean
+  onFloorHover?: (floor: number | null) => void
   onFloorClick?: (floor: number) => void
 }
 
@@ -37,7 +40,10 @@ export function HeroSection({
   onSelectRoom,
   onModelLoaded,
   paused = false,
+  pausedRef,
+  invalidateRef,
   transparentBg = false,
+  onFloorHover,
   onFloorClick,
 }: HeroSectionProps) {
   const [keyboardFloor, setKeyboardFloor] = useState<number>(THREE_CONFIG.towerFloors.featured)
@@ -105,8 +111,11 @@ export function HeroSection({
           onSelectRoom={onSelectRoom}
           onModelLoaded={onModelLoaded}
           paused={paused}
+          pausedRef={pausedRef}
+          invalidateRef={invalidateRef}
           activeFloor={isScaleFocused ? keyboardFloor : null}
           scannerDomRefs={scannerDomRefs}
+          onFloorHover={onFloorHover}
           onFloorClick={onFloorClick}
         />
       </div>

@@ -13,6 +13,8 @@ export interface FloorCameraKeyframe {
  */
 export const FILM_TRANSITION_CONFIG = {
   totalScrollEnd: ENTER_FLOOR_CONFIG.totalScrollVh,
+  /** Single scroll smoothing source (ScrollTrigger scrub) */
+  scrollSmoothness: 0.8,
   scrub: 0.8,
   /** Balanced viewport margin around the floor oval so it fills the right showcase generously */
   floorFitMargin: 0.07,
