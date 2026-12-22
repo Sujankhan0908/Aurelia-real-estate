@@ -15,7 +15,7 @@ export function HomePage() {
   const [isDarkStage, setIsDarkStage] = useState(false)
 
   useEffect(() => {
-    if (prefersReducedMotion() || !pageRef.current) return
+    if (prefersReducedMotion() || window.innerWidth < 768 || !pageRef.current) return
 
     gsap.registerPlugin(ScrollTrigger)
     registerGsap()

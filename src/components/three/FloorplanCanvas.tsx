@@ -69,10 +69,12 @@ export default function FloorplanCanvas({
 
   return (
     <Canvas
+      frameloop={isMobile ? 'demand' : 'always'}
       dpr={quality.dpr}
       shadows={quality.shadows ? { type: THREE.PCFShadowMap } : false}
       onCreated={({ gl }) => {
         glRef.current = gl
+        if (isMobile) gl.domElement.style.touchAction = 'pan-y'
         unregisterRendererRef.current?.()
         unregisterRendererRef.current = registerWebGLRenderer('FloorplanCanvas')
       }}
@@ -124,6 +126,10 @@ export default function FloorplanCanvas({
 
       <OrbitControls
         target={[0, 0.4, 0]}
+        enableRotate
+        autoRotate={false}
+        minAzimuthAngle={-Infinity}
+        maxAzimuthAngle={Infinity}
         enableZoom={false}
         enablePan={false}
         enableDamping={!prefersReducedMotion}

@@ -47,6 +47,7 @@ interface FloorScannerProps {
   suppressFactorRef: MutableRefObject<number>
   paused: boolean
   pausedRef?: MutableRefObject<boolean>
+  isMobile: boolean
   prefersReducedMotion: boolean
   activeFloor: number | null
   clickTransitionRef?: MutableRefObject<TowerClickTransitionState>
@@ -72,6 +73,7 @@ function FloorScanner({
   suppressFactorRef,
   paused,
   pausedRef,
+  isMobile,
   prefersReducedMotion,
   activeFloor,
   clickTransitionRef,
@@ -462,8 +464,17 @@ function FloorScanner({
         ? 'pointer'
         : ''
 
-    // Light-up + Screen-Space Slot Projection during combined sequence (u >= 0.28)
+    // Mobile (<768px): keep 3D tower rotatable without showing the floating Floor 24 card
     const overlay = cardOverlayRefs.current
+    if (isMobile) {
+      if (overlay.cardWrapEl) overlay.cardWrapEl.style.opacity = '0'
+      if (overlay.cardBtnEl) overlay.cardBtnEl.style.pointerEvents = 'none'
+      if (bandRef.current) bandRef.current.visible = false
+      if (pulseRingRef.current) pulseRingRef.current.visible = false
+      return
+    }
+
+    // Light-up + Screen-Space Slot Projection during combined sequence (u >= 0.28)
     if (isSeqActive) {
       if (overlay.cardWrapEl) overlay.cardWrapEl.style.opacity = '0'
       if (overlay.cardBtnEl) overlay.cardBtnEl.style.pointerEvents = 'none'
@@ -1119,6 +1130,7 @@ export default function TowerSceneCanvas({
         suppressFactorRef={suppressFactorRef}
         paused={paused}
         pausedRef={pausedRef}
+        isMobile={isMobile}
         prefersReducedMotion={prefersReducedMotion}
         activeFloor={activeFloor}
         clickTransitionRef={clickTransitionRef}

@@ -24,6 +24,8 @@ export interface PanoramaHotspot {
   azimuthDeg: number
   /** Radial distance on the floor plane inside the 360° sphere */
   distance?: number
+  /** Vertical offset inside the 360° sphere (default -1.62) */
+  y?: number
 }
 
 export interface TowerCompressionConfig {
@@ -168,19 +170,19 @@ export const THREE_CONFIG = {
   panoramaHotspots: {
     'great-room': [
       { targetRoomId: 'primary-suite', label: 'Primary Suite', azimuthDeg: 90, distance: 4.3 },
-      { targetRoomId: 'terrace', label: 'Terrace', azimuthDeg: -90, distance: 4.3 },
+      { targetRoomId: 'terrace', label: 'Terrace', azimuthDeg: -90, distance: 3.75, y: -1.9 },
     ],
     'primary-suite': [
-      { targetRoomId: 'kitchen-dining', label: 'Kitchen & Dining', azimuthDeg: -25, distance: 4.5 },
-      { targetRoomId: 'great-room', label: 'Great Room', azimuthDeg: 155, distance: 4.5 },
+      { targetRoomId: 'kitchen-dining', label: 'Kitchen & Dining', azimuthDeg: -14, distance: 3.9, y: -1.85 },
+      { targetRoomId: 'great-room', label: 'Great Room', azimuthDeg: 155, distance: 2.1, y: -2.5 },
     ],
     'kitchen-dining': [
-      { targetRoomId: 'terrace', label: 'Terrace', azimuthDeg: 8, distance: 4.4 },
-      { targetRoomId: 'primary-suite', label: 'Primary Suite', azimuthDeg: -172, distance: 4.4 },
+      { targetRoomId: 'terrace', label: 'Terrace', azimuthDeg: -90, distance: 3.1, y: -2.0 },
+      { targetRoomId: 'primary-suite', label: 'Primary Suite', azimuthDeg: 8, distance: 2.9, y: -2.08 },
     ],
     terrace: [
-      { targetRoomId: 'great-room', label: 'Great Room', azimuthDeg: -25, distance: 4.5 },
-      { targetRoomId: 'kitchen-dining', label: 'Kitchen & Dining', azimuthDeg: 155, distance: 4.5 },
+      { targetRoomId: 'great-room', label: 'Great Room', azimuthDeg: -84, distance: 3.4, y: -1.95 },
+      { targetRoomId: 'kitchen-dining', label: 'Kitchen & Dining', azimuthDeg: 8, distance: 3.4, y: -1.95 },
     ],
   } satisfies Record<RoomId, readonly PanoramaHotspot[]>,
   compression: {

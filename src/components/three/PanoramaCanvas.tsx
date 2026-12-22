@@ -157,6 +157,7 @@ function FloorHotspotMarker({
 
   const rad = (hotspot.azimuthDeg * Math.PI) / 180
   const dist = hotspot.distance ?? 4.5
+  const posY = hotspot.y ?? -1.62
   const posX = Math.sin(rad) * dist
   const posZ = -Math.cos(rad) * dist
 
@@ -177,7 +178,7 @@ function FloorHotspotMarker({
   })
 
   return (
-    <group position={[posX, -1.62, posZ]}>
+    <group position={[posX, posY, posZ]}>
       <group ref={groupRef} rotation={[-Math.PI / 2, 0, -rad]}>
         {/* Invisible comfortable hit area */}
         <mesh
@@ -214,17 +215,6 @@ function FloorHotspotMarker({
             />
           </mesh>
         )}
-
-        {/* Translucent charcoal disc */}
-        <mesh position={[0, 0, -0.002]}>
-          <circleGeometry args={[0.42, 36]} />
-          <meshBasicMaterial
-            color="#1D1C1A"
-            transparent
-            opacity={hovered ? 0.88 : 0.68}
-            depthWrite={false}
-          />
-        </mesh>
 
         {/* Champagne gold outer ring */}
         <mesh position={[0, 0, 0]}>
