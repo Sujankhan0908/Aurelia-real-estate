@@ -334,6 +334,7 @@ export default function PanoramaCanvas({
         enableDamping={!prefersReducedMotion}
         dampingFactor={0.05}
         rotateSpeed={-0.45}
+        touches={{ ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN }}
       />
     </Canvas>
   )

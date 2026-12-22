@@ -9,7 +9,7 @@ import {
   Sun,
 } from 'lucide-react'
 import { ScrollTrigger } from 'gsap/ScrollTrigger'
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { gsap, registerGsap } from '../../animations/gsapSetup'
 import residenceImg from '../../assets/aurelia-residence.jpg'
 import { ENTER_FLOOR_CONFIG } from '../../config/scenes'
@@ -26,13 +26,9 @@ import {
   type TowerClickTransitionState,
 } from '../../config/three'
 import { useDeviceCapability } from '../../hooks/useDeviceCapability'
-import { useInViewOnce } from '../../hooks/useInViewOnce'
 import { HeroSection } from '../home/HeroSection'
 import { PanoramaViewer } from '../three/PanoramaViewer'
-import { TowerScene } from '../three/TowerScene'
 import { ProgressRail } from './ProgressRail'
-
-const MobileFloorplanCanvas = lazy(() => import('../three/FloorplanCanvas'))
 
 function clamp01(v: number): number {
   return Math.max(0, Math.min(1, v))
@@ -85,21 +81,9 @@ export function ScrollFilm({ onDarkStageChange }: ScrollFilmProps) {
   const clickCleanupRef = useRef<(() => void) | null>(null)
   const hasClickedFloorRef = useRef(false)
 
-  const { qualityTier, prefersReducedMotion } = useDeviceCapability()
-  const isLowTierOrNoWebGL = qualityTier === 'low' || !hasWebGLSupport()
-  const [isMobileViewport, setIsMobileViewport] = useState<boolean>(
-    () => typeof window !== 'undefined' && window.matchMedia('(max-width: 767px)').matches,
-  )
-  const { ref: mobileFloorRef, hasEntered: mobileFloorEntered } = useInViewOnce<HTMLDivElement>('250px')
-
-  useEffect(() => {
-    if (typeof window === 'undefined') return
-    const mq = window.matchMedia('(max-width: 767px)')
-    const onChange = () => setIsMobileViewport(mq.matches)
-    onChange()
-    mq.addEventListener('change', onChange)
-    return () => mq.removeEventListener('change', onChange)
-  }, [])
+  const { prefersReducedMotion } = useDeviceCapability()
+  // Only fall back to static images when WebGL is genuinely unavailable (preserve 3D & animations on low-tier mobile)
+  const isLowTierOrNoWebGL = !hasWebGLSupport()
 
   const [towerLoaded, setTowerLoaded] = useState(false)
   const towerPausedRef = useRef(false)
@@ -542,12 +526,8 @@ export function ScrollFilm({ onDarkStageChange }: ScrollFilmProps) {
     [onDarkStageChange],
   )
 
-  // Check if /images/floor-plan.png exists for low-tier / no-WebGL fallback
+  // Check if /images/floor-plan.png exists for no-WebGL fallback
   useEffect(() => {
-    if (isMobileViewport) {
-      onDarkStageChange(false)
-      return
-    }
     const filmEl = filmRef.current
     if (!filmEl) return
 
@@ -647,163 +627,7 @@ export function ScrollFilm({ onDarkStageChange }: ScrollFilmProps) {
       onDarkStageChange(false)
       ctx.revert()
     }
-  }, [prefersReducedMotion, applyFilmProgress, onDarkStageChange, isMobileViewport])
-
-  // Mobile (<768px): clean stacked Home + Residence flow with lazy 3D & no heavy pinned scroll
-  if (isMobileViewport) {
-    return (
-      <div id="scroll-film" className="bg-[#FAF7F2] text-[#1D1B18]">
-        {/* Mobile Home */}
-        <section
-          id="home"
-          aria-label="Aurelia Residences Hero"
-          className="flex min-h-[100svh] flex-col justify-between bg-[#FAF7F2] px-6 pt-24 pb-6"
-        >
-          <div>
-            <h1 className="font-display text-[2.75rem] leading-[1.03] font-light tracking-[-0.015em] text-[#1D1B18]">
-              Sculpted Light.
-              <span className="mt-0.5 block italic text-[#A58B62]">Elevated Living.</span>
-            </h1>
-
-            <div className="my-4 h-[43svh] min-h-[240px] w-full">
-              <TowerScene
-                modelUrl={THREE_CONFIG.towerModelUrl}
-                cameraPreset="hero"
-                onModelLoaded={handleTowerLoaded}
-                paused={false}
-              />
-            </div>
-
-            <p className="text-[15px] leading-relaxed font-normal text-[#3A3733]">
-              An ultra-luxury residential tower in warm ivory limestone, curved glass and brushed
-              champagne metal.
-            </p>
-          </div>
-
-          <div className="sticky bottom-4 z-20 mt-5 grid grid-cols-2 gap-3 bg-[#FAF7F2]/90 pt-2 backdrop-blur-sm">
-            <a
-              href="#contact"
-              className="inline-flex min-h-[44px] items-center justify-center border border-[#1D1B18]/25 bg-[#FAF7F2] px-4 py-3 text-[15px] font-medium text-[#1D1B18]"
-            >
-              Contact
-            </a>
-            <a
-              href="#residences"
-              className="inline-flex min-h-[44px] items-center justify-center bg-[#1D1B18] px-4 py-3 text-[15px] font-medium text-[#FAF7F2]"
-            >
-              Explore residences
-            </a>
-          </div>
-        </section>
-
-        {/* Mobile Residence */}
-        <section
-          id="residences"
-          aria-label="Residence Floorplan"
-          className="border-t hairline-champagne bg-[#FAF7F2] px-6 py-12"
-        >
-          <p className="font-sans text-[0.875rem] font-medium text-[#A58B62]">
-            Level {selectedFloorInfo.floor}, Sky Residence
-          </p>
-          <h2 className="mt-1 font-display text-[2.5rem] leading-none font-light text-[#1D1B18]">
-            Residence {selectedFloorInfo.floor}
-          </h2>
-
-          {/* Full-width 3D floorplan with tappable room labels (lazy-loaded on view) */}
-          <div
-            ref={mobileFloorRef}
-            className="-mx-6 mt-5 h-[290px] w-[calc(100%+3rem)] overflow-hidden bg-[#F3EDE3]"
-          >
-            {mobileFloorEntered && !isLowTierOrNoWebGL ? (
-              <Suspense
-                fallback={
-                  <img
-                    src={residenceImg}
-                    alt="Aurelia Residences floor plan"
-                    className="h-full w-full object-cover"
-                  />
-                }
-              >
-                <MobileFloorplanCanvas
-                  modelUrl={THREE_CONFIG.floorplanModelUrl}
-                  qualityTier={qualityTier}
-                  prefersReducedMotion={prefersReducedMotion}
-                  isMobile
-                  pinsVisible
-                  onSelectRoom={setActivePanoramaRoomId}
-                />
-              </Suspense>
-            ) : (
-              <img
-                src={residenceImg}
-                alt="Aurelia Residences floor plan"
-                loading="lazy"
-                className="h-full w-full object-cover"
-              />
-            )}
-          </div>
-
-          <div className="mt-6 flex flex-wrap items-center gap-2.5">
-            <span className="inline-flex min-h-[36px] items-center rounded-full bg-[#1D1B18] px-4 py-1.5 text-[14px] font-medium text-[#FAF7F2]">
-              {selectedFloorInfo.bedrooms} BHK
-            </span>
-            <span className="inline-flex min-h-[36px] items-center rounded-full border border-[#DED5C6] bg-[#FAF7F2] px-4 py-1.5 text-[14px] font-medium text-[#1D1B18]">
-              {floorSqFt} sq.ft.
-            </span>
-            <span className="inline-flex min-h-[36px] items-center rounded-full border border-[#DED5C6] bg-[#FAF7F2] px-4 py-1.5 text-[14px] text-[#3A3733]">
-              {selectedFloorInfo.areaM2} m&sup2;
-            </span>
-          </div>
-
-          <p className="mt-5 text-[15px] leading-relaxed text-[#3A3733]">
-            Sculpted corner living pavilion with wrap-around limestone terraces and panoramic
-            daylight.
-          </p>
-
-          <ul className="mt-5 divide-y divide-[#DED5C6] border-y border-[#DED5C6] text-[15px] text-[#1D1B18]">
-            <li className="py-3">{selectedFloorInfo.bedrooms} bedrooms</li>
-            <li className="py-3">{selectedFloorInfo.bedrooms} bathrooms</li>
-            <li className="py-3">Living and dining</li>
-            <li className="py-3">Private balcony</li>
-            <li className="py-3">Panoramic view</li>
-          </ul>
-
-          <button
-            type="button"
-            onClick={() => setActivePanoramaRoomId('great-room')}
-            className="mt-6 inline-flex min-h-[48px] w-full cursor-pointer items-center justify-center bg-[#1D1B18] px-6 py-3.5 text-[15px] font-medium text-[#FAF7F2]"
-          >
-            Step inside in 360°
-          </button>
-        </section>
-
-        {activePanoramaRoomId !== null && (
-          <PanoramaViewer
-            rooms={THREE_CONFIG.panoramaRooms}
-            activeRoomId={activePanoramaRoomId}
-            onRoomChange={setActivePanoramaRoomId}
-            onClose={() => setActivePanoramaRoomId(null)}
-            fallbackImageUrl={residenceImg}
-          />
-        )}
-
-        {!coverHidden && (
-          <div
-            aria-hidden={coverReady}
-            style={{ opacity: coverReady ? 0 : 1 }}
-            className="pointer-events-none fixed inset-0 z-[60] flex flex-col items-center justify-center bg-[#FAF7F2] transition-opacity duration-500"
-          >
-            <span className="font-display text-xl font-medium tracking-[0.26em] text-[#1D1C1A] uppercase">
-              AURELIA
-            </span>
-            <span className="mt-1.5 font-sans text-[0.55rem] font-medium tracking-[0.44em] text-[#9A7E50] uppercase">
-              RESIDENCES
-            </span>
-          </div>
-        )}
-      </div>
-    )
-  }
+  }, [prefersReducedMotion, applyFilmProgress, onDarkStageChange])
 
   // Reduced motion: simple stacked sections with no blur, no scale, no pin
   if (prefersReducedMotion) {
@@ -1010,18 +834,18 @@ export function ScrollFilm({ onDarkStageChange }: ScrollFilmProps) {
             <div
               ref={floorPanelRef}
               style={{ opacity: 0 }}
-              className="pointer-events-none container-editorial relative z-10 flex h-full items-start pt-28 pb-6 sm:items-center sm:pt-16 sm:pb-8"
+              className="pointer-events-none container-editorial relative z-10 flex h-full items-start pt-28 pb-6 md:items-center md:pt-16 md:pb-8"
             >
               <button
                 type="button"
                 onClick={() => window.scrollTo({ top: 0, behavior: prefersReducedMotion ? 'auto' : 'smooth' })}
-                className="pointer-events-auto absolute top-22 left-[var(--container-px)] inline-flex w-fit items-center gap-2 font-sans text-xs font-medium text-taupe-600 transition-colors hover:text-charcoal-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-champagne-500 sm:top-24"
+                className="pointer-events-auto absolute top-20 left-[var(--container-px)] inline-flex min-h-[44px] w-fit items-center gap-2 font-sans text-xs font-medium text-taupe-600 transition-colors hover:text-charcoal-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-champagne-500 sm:top-24"
               >
                 <ArrowLeft className="h-3.5 w-3.5 text-champagne-600" />
                 <span>Back to Tower</span>
               </button>
 
-              <div className="pointer-events-auto flex w-full max-w-[340px] flex-col text-charcoal-900 sm:max-w-[380px]">
+              <div className="pointer-events-none flex w-full max-w-[340px] flex-col text-charcoal-900 sm:max-w-[380px] md:pointer-events-auto">
                 <p className="font-sans text-[0.65rem] font-medium tracking-[0.22em] text-champagne-600 uppercase">
                   Level {selectedFloorInfo.floor} &middot; {selectedFloorInfo.label.replace(' (Placeholder)', '')}
                 </p>
@@ -1041,12 +865,12 @@ export function ScrollFilm({ onDarkStageChange }: ScrollFilmProps) {
                   </span>
                 </div>
 
-                <p className="mt-4 font-sans text-xs leading-relaxed text-taupe-600 sm:text-[0.82rem]">
+                <p className="mt-4 hidden font-sans text-xs leading-relaxed text-taupe-600 sm:text-[0.82rem] md:block">
                   Sculpted corner living pavilion with wrap-around limestone terraces and panoramic
                   daylight.
                 </p>
 
-                <ul className="mt-5 space-y-2.5 font-sans text-sm text-charcoal-700 sm:mt-6">
+                <ul className="mt-5 hidden space-y-2.5 font-sans text-sm text-charcoal-700 sm:mt-6 md:block">
                   <li className="flex items-center gap-3">
                     <BedDouble className="h-4 w-4 shrink-0 text-champagne-600" />
                     <span>{selectedFloorInfo.bedrooms} Bedrooms</span>

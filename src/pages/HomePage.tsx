@@ -47,26 +47,24 @@ export function HomePage() {
         })
       })
 
-      // Subtle architectural image parallax (desktop/tablet only to keep mobile scrolling light)
-      if (window.innerWidth >= 768) {
-        gsap.utils.toArray<HTMLElement>('[data-parallax]').forEach((img) => {
-          gsap.fromTo(
-            img,
-            { scale: 1.05, yPercent: -3 },
-            {
-              scale: 1.05,
-              yPercent: 3,
-              ease: 'none',
-              scrollTrigger: {
-                trigger: img,
-                start: 'top bottom',
-                end: 'bottom top',
-                scrub: 0.6,
-              },
+      // Subtle architectural image parallax
+      gsap.utils.toArray<HTMLElement>('[data-parallax]').forEach((img) => {
+        gsap.fromTo(
+          img,
+          { scale: 1.05, yPercent: -3 },
+          {
+            scale: 1.05,
+            yPercent: 3,
+            ease: 'none',
+            scrollTrigger: {
+              trigger: img,
+              start: 'top bottom',
+              end: 'bottom top',
+              scrub: 0.6,
             },
-          )
-        })
-      }
+          },
+        )
+      })
     }, pageRef)
 
     ScrollTrigger.refresh()

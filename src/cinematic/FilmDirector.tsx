@@ -127,6 +127,13 @@ export function FilmDirector({
     }
   }, [invalidate, invalidateRef])
 
+  // Allow native vertical touch scrolling on mobile while keeping 3D orbit responsive
+  useEffect(() => {
+    const dom = orbit.controlsRef.current?.domElement
+    if (!dom) return
+    dom.style.touchAction = isMobile ? 'pan-y' : 'none'
+  }, [isMobile, orbit.controlsRef])
+
   useEffect(() => {
     return () => {
       if (camera instanceof THREE.PerspectiveCamera) {

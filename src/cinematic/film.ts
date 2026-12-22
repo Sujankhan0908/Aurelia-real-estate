@@ -255,11 +255,16 @@ export class FilmRig {
     const greatMid = V(Math.sin(midAz) * midR, (a.y + b.y) / 2, Math.cos(midAz) * midR)
     const greatMidTgt = planTgt.clone().lerp(greatTgt, 0.5)
 
+    const isPortraitMobile = isMobile && p.aspect < 1
+    const heroFov = isPortraitMobile ? 42 : 34
+    const heroPos0 = isPortraitMobile ? V(11.6, 3.8, 22.4) : V(10.4, 3.5, 19.0)
+    const heroPos1 = isPortraitMobile ? V(10.6, 3.5, 20.0) : V(9.7, 3.3, 17.4)
+
     // --- exterior stations (all relative to the selected floor height fy) ---
     const S_: Station[] = [
       // 1. Cinematic opening: distant, wide, complete tower in its surroundings
-      { u: 0, pos: V(10.4, 3.5, 19.0), tgt: V(0, 3.7, 0), fov: 34, offX: offX(heroOff), offY: 0 },
-      { u: 0.07, pos: V(9.7, 3.3, 17.4), tgt: V(0, 3.75, 0), fov: 34, offX: offX(heroOff * 0.95), offY: 0 },
+      { u: 0, pos: heroPos0, tgt: V(0, 3.7, 0), fov: heroFov, offX: offX(heroOff), offY: 0 },
+      { u: 0.07, pos: heroPos1, tgt: V(0, 3.75, 0), fov: heroFov, offX: offX(heroOff * 0.95), offY: 0 },
       // 2. Forward descent in a curved flight toward the glazing line
       { u: 0.2, pos: V(6.9, fy - 0.9, 12.2), tgt: V(-0.2, fy + 0.7, 0), fov: 32, offX: offX(heroOff * 0.55), offY: 0 },
       { u: 0.34, pos: V(3.6, fy - 0.55, 7.8), tgt: V(-0.8, fy + 0.3, 1.4), fov: 30, offX: offX(heroOff * 0.1), offY: 0 },
