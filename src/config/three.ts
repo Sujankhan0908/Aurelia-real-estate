@@ -116,7 +116,14 @@ export interface TowerSceneContract {
 }
 
 export const THREE_CONFIG = {
-  defaultModelUrl: '/models/tower.glb',
+  /** Selectable tower model variants (keep tower.glb untouched as full-res backup) */
+  towerModelVariants: {
+    lite: '/models/tower-lite.glb',
+    full: '/models/tower.glb',
+  } as const,
+  /** Active tower GLB URL (defaults to decimated tower-lite.glb) */
+  towerModelUrl: '/models/tower-lite.glb',
+  defaultModelUrl: '/models/tower-lite.glb',
   floorplanModelUrl: '/models/floor-lite.glb',
   panoramaRooms: [
     {

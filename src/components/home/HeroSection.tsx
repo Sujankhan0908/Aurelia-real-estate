@@ -100,7 +100,7 @@ export function HeroSection({
       {/* Full-Bleed 3D Architectural Canvas (100vw x 100vh) */}
       <div className="absolute inset-0 h-full w-full">
         <TowerScene
-          modelUrl={THREE_CONFIG.defaultModelUrl}
+          modelUrl={THREE_CONFIG.towerModelUrl}
           cameraPreset="hero"
           scrollProgressRef={scrollProgressRef}
           duskFactorRef={duskFactorRef}
