@@ -3,7 +3,6 @@ import { Canvas } from '@react-three/fiber'
 import { Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { registerWebGLRenderer, THREE_CONFIG, type QualityTier, type RoomId } from '../../config/three'
-import { disposeObject3DResources } from '../../utils/disposeThree'
 import { FloorModel } from '../stage/FloorModel'
 import { ThreeErrorBoundary } from './SceneLoader'
 
@@ -12,6 +11,7 @@ interface FloorplanCanvasProps {
   qualityTier: QualityTier
   prefersReducedMotion: boolean
   isMobile?: boolean
+  paused?: boolean
   pinsVisible?: boolean
   onSelectRoom?: (roomId: RoomId) => void
 }
@@ -52,12 +52,12 @@ export default function FloorplanCanvas({
   qualityTier,
   prefersReducedMotion,
   isMobile = false,
+  paused = false,
   pinsVisible = false,
   onSelectRoom,
 }: FloorplanCanvasProps) {
   const quality = THREE_CONFIG.quality[qualityTier]
   const glRef = useRef<THREE.WebGLRenderer | null>(null)
-  const sceneRef = useRef<THREE.Scene | null>(null)
   const unregisterRendererRef = useRef<(() => void) | null>(null)
   const contextCleanupRef = useRef<(() => void) | null>(null)
   const [contextLost, setContextLost] = useState(false)
@@ -74,27 +74,20 @@ export default function FloorplanCanvas({
       contextCleanupRef.current = null
       unregisterRendererRef.current?.()
       unregisterRendererRef.current = null
-      disposeObject3DResources(sceneRef.current)
-      sceneRef.current = null
-      if (isMobile) {
-        useGLTF.clear(modelUrl)
-        glRef.current?.forceContextLoss()
-      }
       glRef.current?.dispose()
       glRef.current = null
     }
-  }, [isMobile, modelUrl])
+  }, [])
 
   return (
     <div className="relative h-full w-full">
       <Canvas
         key={canvasKey}
-        frameloop={isMobile ? 'demand' : 'always'}
+        frameloop={isMobile ? (paused ? 'never' : 'demand') : 'always'}
         dpr={useDpr}
         shadows={useShadows ? { type: THREE.PCFShadowMap } : false}
-        onCreated={({ gl, scene }) => {
+        onCreated={({ gl }) => {
           glRef.current = gl
-          sceneRef.current = scene
           if (isMobile) gl.domElement.style.touchAction = 'pan-y'
           contextCleanupRef.current?.()
           const onLost = (e: Event) => {

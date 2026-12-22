@@ -1,9 +1,8 @@
 // Clean full-bleed 3D canvas without ground planes
-import { Environment, Lightformer, useGLTF } from '@react-three/drei'
+import { Environment, Lightformer } from '@react-three/drei'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { Suspense, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react'
 import * as THREE from 'three'
-import { disposeObject3DResources } from '../../utils/disposeThree'
 import { ENTER_FLOOR_CONFIG } from '../../config/scenes'
 import { DuskSky, FilmDirector } from '../../cinematic/FilmDirector'
 import { createPose, FilmRig, floorToWorldY } from '../../cinematic/film'
@@ -964,7 +963,6 @@ export default function TowerSceneCanvas({
   const ambientLightRef = useRef<THREE.AmbientLight | null>(null)
   const hemiLightRef = useRef<THREE.HemisphereLight | null>(null)
   const glRef = useRef<THREE.WebGLRenderer | null>(null)
-  const sceneRef = useRef<THREE.Scene | null>(null)
   const unregisterRendererRef = useRef<(() => void) | null>(null)
   const contextCleanupRef = useRef<(() => void) | null>(null)
   const decodedRef = useRef(false)
@@ -993,16 +991,10 @@ export default function TowerSceneCanvas({
       contextCleanupRef.current = null
       unregisterRendererRef.current?.()
       unregisterRendererRef.current = null
-      if (isMobile) {
-        disposeObject3DResources(sceneRef.current)
-        sceneRef.current = null
-        if (modelUrl) useGLTF.clear(modelUrl)
-        glRef.current?.forceContextLoss()
-      }
       glRef.current?.dispose()
       glRef.current = null
     }
-  }, [isMobile, modelUrl])
+  }, [])
 
   const initialInfo = getFloorInfo(THREE_CONFIG.towerFloors.featured)
 
@@ -1010,12 +1002,11 @@ export default function TowerSceneCanvas({
     <div className="relative h-full w-full">
       <Canvas
       key={canvasKey}
-      frameloop="demand"
+      frameloop={isMobile && paused ? 'never' : 'demand'}
       dpr={useDpr}
       shadows={useShadows ? { type: THREE.PCFShadowMap } : false}
-      onCreated={({ gl, scene }) => {
+      onCreated={({ gl }) => {
         glRef.current = gl
-        sceneRef.current = scene
         contextCleanupRef.current?.()
         const onLost = (e: Event) => {
           e.preventDefault()

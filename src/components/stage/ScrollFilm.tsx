@@ -26,9 +26,9 @@ import {
   type TowerClickTransitionState,
 } from '../../config/three'
 import { useDeviceCapability } from '../../hooks/useDeviceCapability'
+import { useInViewOnce } from '../../hooks/useInViewOnce'
 import { HeroSection } from '../home/HeroSection'
 import { PanoramaViewer } from '../three/PanoramaViewer'
-import { TowerPosterFallback } from '../three/SceneLoader'
 import { TowerScene } from '../three/TowerScene'
 import { ProgressRail } from './ProgressRail'
 
@@ -92,9 +92,9 @@ export function ScrollFilm({ onDarkStageChange }: ScrollFilmProps) {
     () => typeof window !== 'undefined' && window.matchMedia('(max-width: 767px)').matches,
   )
   const mobileTowerRef = useRef<HTMLDivElement>(null)
-  const mobileFloorRef = useRef<HTMLDivElement>(null)
-  const [mobileTowerInView, setMobileTowerInView] = useState(true)
-  const [mobileFloorInView, setMobileFloorInView] = useState(false)
+  const { ref: mobileFloorRef, hasEntered: mobileFloorEntered } = useInViewOnce<HTMLDivElement>('250px')
+  const [mobileTowerVisible, setMobileTowerVisible] = useState(true)
+  const [mobileFloorVisible, setMobileFloorVisible] = useState(false)
 
   useEffect(() => {
     if (!isMobileViewport || typeof window === 'undefined') return
@@ -102,29 +102,22 @@ export function ScrollFilm({ onDarkStageChange }: ScrollFilmProps) {
 
     const towerEl = mobileTowerRef.current
     const floorEl = mobileFloorRef.current
-    const towerObserver = new IntersectionObserver(
+    const observer = new IntersectionObserver(
       (entries) => {
         for (const entry of entries) {
-          setMobileTowerInView(entry.isIntersecting)
+          if (entry.target === towerEl) {
+            setMobileTowerVisible(entry.isIntersecting)
+          } else if (entry.target === floorEl) {
+            setMobileFloorVisible(entry.isIntersecting)
+          }
         }
       },
-      { rootMargin: '0px', threshold: 0.05 },
+      { rootMargin: '80px 0px', threshold: 0.01 },
     )
-    const floorObserver = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) {
-          setMobileFloorInView(entry.isIntersecting)
-        }
-      },
-      { rootMargin: '0px', threshold: 0.25 },
-    )
-    if (towerEl) towerObserver.observe(towerEl)
-    if (floorEl) floorObserver.observe(floorEl)
-    return () => {
-      towerObserver.disconnect()
-      floorObserver.disconnect()
-    }
-  }, [isMobileViewport])
+    if (towerEl) observer.observe(towerEl)
+    if (floorEl) observer.observe(floorEl)
+    return () => observer.disconnect()
+  }, [isMobileViewport, mobileFloorRef])
 
   useEffect(() => {
     if (typeof window === 'undefined') return
@@ -683,12 +676,8 @@ export function ScrollFilm({ onDarkStageChange }: ScrollFilmProps) {
     }
   }, [prefersReducedMotion, applyFilmProgress, onDarkStageChange, isMobileViewport])
 
-  // Mobile (<768px): zero animations, one WebGL canvas at a time with full disposal off-screen
+  // Mobile (<768px): zero animations; keep loaded canvases mounted and only pause off-screen rendering
   if (isMobileViewport) {
-    const showMobileFloor = webglSupported && !activePanoramaRoomId && mobileFloorInView
-    const showMobileTower =
-      webglSupported && !activePanoramaRoomId && !mobileFloorInView && mobileTowerInView
-
     return (
       <div id="scroll-film" className="bg-[#FAF7F2] text-[#1D1B18]">
         {/* Mobile Home */}
@@ -706,16 +695,12 @@ export function ScrollFilm({ onDarkStageChange }: ScrollFilmProps) {
             ref={mobileTowerRef}
             className="mt-4 h-[44svh] min-h-[260px] max-h-[380px] w-full bg-[#FAF7F2]"
           >
-            {showMobileTower ? (
-              <TowerScene
-                modelUrl={THREE_CONFIG.towerModelUrl}
-                cameraPreset="hero"
-                onModelLoaded={handleTowerLoaded}
-                paused={false}
-              />
-            ) : (
-              <TowerPosterFallback isLoading={false} />
-            )}
+            <TowerScene
+              modelUrl={THREE_CONFIG.towerModelUrl}
+              cameraPreset="hero"
+              onModelLoaded={handleTowerLoaded}
+              paused={!mobileTowerVisible || Boolean(activePanoramaRoomId)}
+            />
           </div>
 
           <p className="mt-4 text-[15px] leading-relaxed font-normal text-[#3A3733]">
@@ -756,7 +741,7 @@ export function ScrollFilm({ onDarkStageChange }: ScrollFilmProps) {
             ref={mobileFloorRef}
             className="-mx-6 mt-5 h-[290px] w-[calc(100%+3rem)] overflow-hidden bg-[#F3EDE3]"
           >
-            {showMobileFloor ? (
+            {mobileFloorEntered && webglSupported ? (
               <Suspense
                 fallback={
                   <img
@@ -771,6 +756,7 @@ export function ScrollFilm({ onDarkStageChange }: ScrollFilmProps) {
                   qualityTier={qualityTier}
                   prefersReducedMotion
                   isMobile
+                  paused={!mobileFloorVisible || Boolean(activePanoramaRoomId)}
                   pinsVisible
                   onSelectRoom={setActivePanoramaRoomId}
                 />
