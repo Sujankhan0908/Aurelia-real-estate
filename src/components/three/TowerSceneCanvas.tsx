@@ -1,8 +1,9 @@
 // Clean full-bleed 3D canvas without ground planes
-import { Environment, Lightformer } from '@react-three/drei'
+import { Environment, Lightformer, useGLTF } from '@react-three/drei'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { Suspense, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react'
 import * as THREE from 'three'
+import { disposeObject3DResources } from '../../utils/disposeThree'
 import { ENTER_FLOOR_CONFIG } from '../../config/scenes'
 import { DuskSky, FilmDirector } from '../../cinematic/FilmDirector'
 import { createPose, FilmRig, floorToWorldY } from '../../cinematic/film'
@@ -963,8 +964,12 @@ export default function TowerSceneCanvas({
   const ambientLightRef = useRef<THREE.AmbientLight | null>(null)
   const hemiLightRef = useRef<THREE.HemisphereLight | null>(null)
   const glRef = useRef<THREE.WebGLRenderer | null>(null)
+  const sceneRef = useRef<THREE.Scene | null>(null)
   const unregisterRendererRef = useRef<(() => void) | null>(null)
+  const contextCleanupRef = useRef<(() => void) | null>(null)
   const decodedRef = useRef(false)
+  const [contextLost, setContextLost] = useState(false)
+  const [canvasKey, setCanvasKey] = useState(0)
   const intALightRef = useRef<THREE.DirectionalLight | null>(null)
   const intBLightRef = useRef<THREE.DirectionalLight | null>(null)
   const interiorGroupRef = useRef<THREE.Group | null>(null)
@@ -977,30 +982,57 @@ export default function TowerSceneCanvas({
   const [towerReady, setTowerReady] = useState(false)
   const perfHudRef = useRef<HTMLDivElement | null>(null)
 
+  const useShadows = isMobile ? false : quality.shadows
+  const useAntialias = isMobile ? false : quality.antialias
+  const useDpr: number | [number, number] = isMobile ? 1 : quality.dpr
+  const useEnvRes = isMobile ? 32 : quality.envResolution
+
   useEffect(() => {
     return () => {
+      contextCleanupRef.current?.()
+      contextCleanupRef.current = null
       unregisterRendererRef.current?.()
       unregisterRendererRef.current = null
+      if (isMobile) {
+        disposeObject3DResources(sceneRef.current)
+        sceneRef.current = null
+        if (modelUrl) useGLTF.clear(modelUrl)
+        glRef.current?.forceContextLoss()
+      }
       glRef.current?.dispose()
       glRef.current = null
     }
-  }, [])
+  }, [isMobile, modelUrl])
 
   const initialInfo = getFloorInfo(THREE_CONFIG.towerFloors.featured)
 
   return (
     <div className="relative h-full w-full">
       <Canvas
+      key={canvasKey}
       frameloop="demand"
-      dpr={quality.dpr}
-      shadows={quality.shadows ? { type: THREE.PCFShadowMap } : false}
-      onCreated={({ gl }) => {
+      dpr={useDpr}
+      shadows={useShadows ? { type: THREE.PCFShadowMap } : false}
+      onCreated={({ gl, scene }) => {
         glRef.current = gl
+        sceneRef.current = scene
+        contextCleanupRef.current?.()
+        const onLost = (e: Event) => {
+          e.preventDefault()
+          setContextLost(true)
+        }
+        const onRestored = () => setContextLost(false)
+        gl.domElement.addEventListener('webglcontextlost', onLost, false)
+        gl.domElement.addEventListener('webglcontextrestored', onRestored, false)
+        contextCleanupRef.current = () => {
+          gl.domElement.removeEventListener('webglcontextlost', onLost, false)
+          gl.domElement.removeEventListener('webglcontextrestored', onRestored, false)
+        }
         unregisterRendererRef.current?.()
         unregisterRendererRef.current = registerWebGLRenderer('TowerSceneCanvas')
       }}
       gl={{
-        antialias: quality.antialias,
+        antialias: useAntialias,
         alpha: true,
         powerPreference: 'high-performance',
       }}
@@ -1020,14 +1052,14 @@ export default function TowerSceneCanvas({
         position={[12, 18, 10]}
         intensity={2.1}
         color="#fff6e6"
-        castShadow={quality.shadows}
+        castShadow={useShadows}
         shadow-mapSize-width={1024}
         shadow-mapSize-height={1024}
       />
       <directionalLight ref={rimLightRef} position={[-11, 9, -10]} intensity={1.35} color="#C9AF82" />
 
       {/* Local procedural Lightformers for crisp glass reflections & champagne bronze highlights */}
-      <Environment resolution={quality.envResolution}>
+      <Environment resolution={useEnvRes}>
         <Lightformer
           form="rect"
           intensity={2.1}
@@ -1070,7 +1102,7 @@ export default function TowerSceneCanvas({
               <TowerModel
                 modelUrl={modelUrl}
                 prefersReducedMotion={prefersReducedMotion}
-                shadows={quality.shadows}
+                shadows={useShadows}
                 towerCenterRef={towerCenterRef}
                 ghostUniforms={ghostUniforms}
                 onModelLoaded={() => {
@@ -1119,7 +1151,7 @@ export default function TowerSceneCanvas({
       <TowerWarmupAndPerf
         decodedRef={decodedRef}
         onFirstFrameReady={onModelLoaded}
-        maxDpr={quality.dpr[1]}
+        maxDpr={isMobile ? 1 : quality.dpr[1]}
         enterSequenceRef={enterSequenceRef}
         perfHudRef={perfHudRef}
       />
@@ -1252,6 +1284,22 @@ export default function TowerSceneCanvas({
           className="pointer-events-none fixed bottom-3 left-3 z-50 rounded-sm bg-black/75 px-2.5 py-1 font-mono text-[11px] text-[#E9B877]"
         />
       ) : null}
+
+      {contextLost && (
+        <div className="absolute inset-0 z-30 flex flex-col items-center justify-center gap-3 bg-[#FAF7F2]/95 px-6 text-center">
+          <p className="text-[14px] text-[#3A3733]">3D tower paused to save memory.</p>
+          <button
+            type="button"
+            onClick={() => {
+              setContextLost(false)
+              setCanvasKey((k) => k + 1)
+            }}
+            className="inline-flex min-h-[44px] items-center justify-center bg-[#1D1B18] px-5 py-2.5 text-[14px] font-medium text-[#FAF7F2]"
+          >
+            Reload 3D view
+          </button>
+        </div>
+      )}
     </div>
   )
 }

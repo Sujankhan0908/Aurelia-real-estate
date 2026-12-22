@@ -26,9 +26,9 @@ import {
   type TowerClickTransitionState,
 } from '../../config/three'
 import { useDeviceCapability } from '../../hooks/useDeviceCapability'
-import { useInViewOnce } from '../../hooks/useInViewOnce'
 import { HeroSection } from '../home/HeroSection'
 import { PanoramaViewer } from '../three/PanoramaViewer'
+import { TowerPosterFallback } from '../three/SceneLoader'
 import { TowerScene } from '../three/TowerScene'
 import { ProgressRail } from './ProgressRail'
 
@@ -86,11 +86,45 @@ export function ScrollFilm({ onDarkStageChange }: ScrollFilmProps) {
   const hasClickedFloorRef = useRef(false)
 
   const { qualityTier, prefersReducedMotion } = useDeviceCapability()
-  const isLowTierOrNoWebGL = qualityTier === 'low' || !hasWebGLSupport()
+  const webglSupported = hasWebGLSupport()
+  const isLowTierOrNoWebGL = qualityTier === 'low' || !webglSupported
   const [isMobileViewport, setIsMobileViewport] = useState<boolean>(
     () => typeof window !== 'undefined' && window.matchMedia('(max-width: 767px)').matches,
   )
-  const { ref: mobileFloorRef, hasEntered: mobileFloorEntered } = useInViewOnce<HTMLDivElement>('250px')
+  const mobileTowerRef = useRef<HTMLDivElement>(null)
+  const mobileFloorRef = useRef<HTMLDivElement>(null)
+  const [mobileTowerInView, setMobileTowerInView] = useState(true)
+  const [mobileFloorInView, setMobileFloorInView] = useState(false)
+
+  useEffect(() => {
+    if (!isMobileViewport || typeof window === 'undefined') return
+    if (!('IntersectionObserver' in window)) return
+
+    const towerEl = mobileTowerRef.current
+    const floorEl = mobileFloorRef.current
+    const towerObserver = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          setMobileTowerInView(entry.isIntersecting)
+        }
+      },
+      { rootMargin: '0px', threshold: 0.05 },
+    )
+    const floorObserver = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          setMobileFloorInView(entry.isIntersecting)
+        }
+      },
+      { rootMargin: '0px', threshold: 0.25 },
+    )
+    if (towerEl) towerObserver.observe(towerEl)
+    if (floorEl) floorObserver.observe(floorEl)
+    return () => {
+      towerObserver.disconnect()
+      floorObserver.disconnect()
+    }
+  }, [isMobileViewport])
 
   useEffect(() => {
     if (typeof window === 'undefined') return
@@ -232,9 +266,9 @@ export function ScrollFilm({ onDarkStageChange }: ScrollFilmProps) {
     ScrollTrigger.refresh()
   }, [])
 
-  // Off-critical-path idle pre-decode for room panorama images after hero tower has loaded
+  // Off-critical-path idle pre-decode for room panorama images after hero tower has loaded (desktop only)
   useEffect(() => {
-    if (!towerLoaded) return
+    if (!towerLoaded || isMobileViewport) return
     let cancelled = false
     const predecodeRooms = () => {
       if (cancelled) return
@@ -259,7 +293,7 @@ export function ScrollFilm({ onDarkStageChange }: ScrollFilmProps) {
     return () => {
       cancelled = true
     }
-  }, [towerLoaded])
+  }, [towerLoaded, isMobileViewport])
   // Check if /images/floor-plan.png exists for low-tier / no-WebGL fallback
   useEffect(() => {
     if (!isLowTierOrNoWebGL) return
@@ -649,45 +683,56 @@ export function ScrollFilm({ onDarkStageChange }: ScrollFilmProps) {
     }
   }, [prefersReducedMotion, applyFilmProgress, onDarkStageChange, isMobileViewport])
 
-  // Mobile (<768px): zero animations, still tower image, normal vertical scroll, no scroll film
+  // Mobile (<768px): zero animations, one WebGL canvas at a time with full disposal off-screen
   if (isMobileViewport) {
+    const showMobileFloor = webglSupported && !activePanoramaRoomId && mobileFloorInView
+    const showMobileTower =
+      webglSupported && !activePanoramaRoomId && !mobileFloorInView && mobileTowerInView
+
     return (
       <div id="scroll-film" className="bg-[#FAF7F2] text-[#1D1B18]">
         {/* Mobile Home */}
         <section
           id="home"
           aria-label="Aurelia Residences Hero"
-          className="bg-[#FAF7F2] px-6 pt-24 pb-8"
+          className="bg-[#FAF7F2] px-6 pt-20 pb-8"
         >
           <h1 className="font-display text-[2.75rem] leading-[1.03] font-light tracking-[-0.015em] text-[#1D1B18]">
             Sculpted Light.
             <span className="mt-0.5 block italic text-[#A58B62]">Elevated Living.</span>
           </h1>
 
-          <div className="mt-4 h-[48svh] min-h-[300px] max-h-[420px] w-full bg-[#FAF7F2]">
-            <TowerScene
-              modelUrl={THREE_CONFIG.towerModelUrl}
-              cameraPreset="hero"
-              onModelLoaded={handleTowerLoaded}
-              paused={false}
-            />
+          <div
+            ref={mobileTowerRef}
+            className="mt-4 h-[44svh] min-h-[260px] max-h-[380px] w-full bg-[#FAF7F2]"
+          >
+            {showMobileTower ? (
+              <TowerScene
+                modelUrl={THREE_CONFIG.towerModelUrl}
+                cameraPreset="hero"
+                onModelLoaded={handleTowerLoaded}
+                paused={false}
+              />
+            ) : (
+              <TowerPosterFallback isLoading={false} />
+            )}
           </div>
 
-          <p className="mt-5 text-[15px] leading-relaxed font-normal text-[#3A3733]">
+          <p className="mt-4 text-[15px] leading-relaxed font-normal text-[#3A3733]">
             An ultra-luxury residential tower in warm ivory limestone, curved glass and brushed
             champagne metal.
           </p>
 
-          <div className="mt-6 grid grid-cols-2 gap-3">
+          <div className="mt-5 grid grid-cols-2 gap-3">
             <a
               href="#contact"
-              className="inline-flex min-h-[44px] items-center justify-center border border-[#1D1B18]/25 bg-[#FAF7F2] px-4 py-3 text-[15px] font-medium text-[#1D1B18]"
+              className="inline-flex min-h-[44px] items-center justify-center whitespace-nowrap border border-[#1D1B18]/25 bg-[#FAF7F2] px-3 py-3 text-[14px] font-medium text-[#1D1B18]"
             >
               Contact
             </a>
             <a
               href="#residences"
-              className="inline-flex min-h-[44px] items-center justify-center bg-[#1D1B18] px-4 py-3 text-[15px] font-medium text-[#FAF7F2]"
+              className="inline-flex min-h-[44px] items-center justify-center whitespace-nowrap bg-[#1D1B18] px-3 py-3 text-[14px] font-medium text-[#FAF7F2]"
             >
               Explore residences
             </a>
@@ -711,7 +756,7 @@ export function ScrollFilm({ onDarkStageChange }: ScrollFilmProps) {
             ref={mobileFloorRef}
             className="-mx-6 mt-5 h-[290px] w-[calc(100%+3rem)] overflow-hidden bg-[#F3EDE3]"
           >
-            {mobileFloorEntered && !isLowTierOrNoWebGL ? (
+            {showMobileFloor ? (
               <Suspense
                 fallback={
                   <img

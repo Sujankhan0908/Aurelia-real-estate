@@ -84,7 +84,9 @@ interface TowerModelProps {
 
 const TARGET_HEIGHT = 8.4
 
-useGLTF.preload(THREE_CONFIG.towerModelUrl, THREE_CONFIG.compression.dracoDecoderPath)
+if (typeof window !== 'undefined' && window.innerWidth >= 768) {
+  useGLTF.preload(THREE_CONFIG.towerModelUrl, THREE_CONFIG.compression.dracoDecoderPath)
+}
 
 export function TowerModel({
   modelUrl,
