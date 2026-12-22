@@ -317,9 +317,10 @@ export function ScrollFilm({ onDarkStageChange }: ScrollFilmProps) {
       }
 
       // 1. Page background: Champagne Ivory (#FAF7F2) -> Warm Beige (#EBE3D5) for plan -> Room Dark (#11100F)
-      const stageBgT = smoothstepLocal(windows.dusk.start, windows.dusk.end, u)
       const roomBgT = smoothstepLocal(0.55, 1.0, floorPostP)
       if (bgRef.current) {
+        bgRef.current.style.backgroundImage = 'none'
+        const stageBgT = smoothstepLocal(0.85, 0.98, u)
         const stageR = 250 + (235 - 250) * stageBgT
         const stageG = 247 + (227 - 247) * stageBgT
         const stageB = 242 + (213 - 242) * stageBgT
@@ -451,7 +452,10 @@ export function ScrollFilm({ onDarkStageChange }: ScrollFilmProps) {
         heroProgressRef.current = 0
         duskFactorRef.current = 0
         towerPausedRef.current = false
-        if (bgRef.current) bgRef.current.style.backgroundColor = '#FAF7F2'
+        if (bgRef.current) {
+          bgRef.current.style.backgroundImage = 'none'
+          bgRef.current.style.backgroundColor = '#FAF7F2'
+        }
         onDarkStageChange(false)
         if (towerEl) {
           towerEl.style.opacity = '1'
@@ -485,7 +489,10 @@ export function ScrollFilm({ onDarkStageChange }: ScrollFilmProps) {
         enterSequenceRef.current.u = 1
         floorProgressRef.current = 1
         towerPausedRef.current = !reducedMotion
-        if (bgRef.current) bgRef.current.style.backgroundColor = '#11100F'
+        if (bgRef.current) {
+          bgRef.current.style.backgroundImage = 'none'
+          bgRef.current.style.backgroundColor = '#11100F'
+        }
         onDarkStageChange(true)
         if (towerEl && !reducedMotion) {
           towerEl.style.opacity = '0'
@@ -522,6 +529,22 @@ export function ScrollFilm({ onDarkStageChange }: ScrollFilmProps) {
   useEffect(() => {
     const filmEl = filmRef.current
     if (!filmEl) return
+
+    if (import.meta.env.DEV && typeof window !== 'undefined') {
+      const raw = new URLSearchParams(window.location.search).get('progress')
+      if (raw !== null) {
+        const parsed = Number(raw)
+        if (Number.isFinite(parsed)) {
+          const frozenP = clamp01(parsed)
+          applyFilmProgress(frozenP)
+          const tId = window.setTimeout(() => {
+            applyFilmProgress(frozenP)
+            invalidateRef.current?.()
+          }, 80)
+          return () => window.clearTimeout(tId)
+        }
+      }
+    }
 
     registerGsap()
     gsap.registerPlugin(ScrollTrigger)

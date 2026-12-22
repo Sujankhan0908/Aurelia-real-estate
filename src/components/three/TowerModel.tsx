@@ -1,8 +1,72 @@
 import { useGLTF } from '@react-three/drei'
 import { useEffect, useMemo, useRef, type MutableRefObject } from 'react'
 import * as THREE from 'three'
+import { ENTER_FLOOR_CONFIG } from '../../config/scenes'
 import { THREE_CONFIG } from '../../config/three'
-import { patchDissolveMaterial, type DissolveUniforms } from '../../cinematic/dissolve'
+
+export interface TowerGhostUniforms {
+  uGhostFadeOn: { value: number }
+  uNearFadeStart: { value: number }
+  uNearFadeEnd: { value: number }
+  uFacadePlaneZ: { value: number }
+  uFloorY: { value: number }
+  uFloorBandHalfH: { value: number }
+  uFloorMargin: { value: number }
+}
+
+export function createTowerGhostUniforms(): TowerGhostUniforms {
+  const { shellFade } = ENTER_FLOOR_CONFIG
+  return {
+    uGhostFadeOn: { value: 0 },
+    uNearFadeStart: { value: shellFade.nearFadeStart },
+    uNearFadeEnd: { value: shellFade.nearFadeEnd },
+    uFacadePlaneZ: { value: shellFade.facadePlaneZ },
+    uFloorY: { value: 4.4 },
+    uFloorBandHalfH: { value: shellFade.floorBandHalfH },
+    uFloorMargin: { value: shellFade.floorMargin },
+  }
+}
+
+function patchTowerGhostMaterial(material: THREE.Material, u: TowerGhostUniforms) {
+  if (!(material instanceof THREE.MeshStandardMaterial)) return
+  material.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, u)
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vTowerWP;')
+      .replace(
+        '#include <begin_vertex>',
+        '#include <begin_vertex>\nvTowerWP = (modelMatrix * vec4(transformed, 1.0)).xyz;',
+      )
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+varying vec3 vTowerWP;
+uniform float uGhostFadeOn;
+uniform float uNearFadeStart;
+uniform float uNearFadeEnd;
+uniform float uFacadePlaneZ;
+uniform float uFloorY;
+uniform float uFloorBandHalfH;
+uniform float uFloorMargin;`,
+      )
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+if (uGhostFadeOn > 0.5) {
+  float camDist = distance(vTowerWP, cameraPosition);
+  float nearFade = smoothstep(uNearFadeEnd, uNearFadeStart, camDist);
+  float inBandY = 1.0 - smoothstep(uFloorBandHalfH, uFloorBandHalfH + uFloorMargin, abs(vTowerWP.y - uFloorY));
+  float inFrontZ = smoothstep(uFacadePlaneZ - 0.15, uFacadePlaneZ + 0.05, vTowerWP.z);
+  float frontMask = 1.0 - inBandY * inFrontZ;
+  diffuseColor.a *= nearFade * frontMask;
+  if (diffuseColor.a < 0.005) discard;
+}`,
+      )
+  }
+  material.customProgramCacheKey = () => 'tower-ghost-near-v1'
+  material.needsUpdate = true
+}
 
 interface TowerModelProps {
   modelUrl: string
@@ -12,10 +76,10 @@ interface TowerModelProps {
   onMeshesReady?: (meshes: Map<string, THREE.Mesh>) => void
   /** Optional callback fired once the GLB has loaded and been processed */
   onModelLoaded?: () => void
-  /** Shared uniforms driving the facade dissolve (cinematic interior reveal) */
-  dissolveUniforms?: DissolveUniforms
   /** World-space Box3 center of the scaled tower group */
   towerCenterRef?: MutableRefObject<THREE.Vector3>
+  /** Shared uniforms for near/facade-plane ghost fade (u = 0.52..0.88) */
+  ghostUniforms?: TowerGhostUniforms
 }
 
 const TARGET_HEIGHT = 8.4
@@ -27,8 +91,8 @@ export function TowerModel({
   shadows,
   onMeshesReady,
   onModelLoaded,
-  dissolveUniforms,
   towerCenterRef,
+  ghostUniforms,
 }: TowerModelProps) {
   const groupRef = useRef<THREE.Group>(null)
   const { scene } = useGLTF(modelUrl, THREE_CONFIG.compression.dracoDecoderPath)
@@ -66,7 +130,14 @@ export function TowerModel({
         }
         const mat = obj.material
         if (mat instanceof THREE.MeshStandardMaterial) {
+          if (!mat.userData.originalColor) {
+            mat.userData.originalColor = mat.color.clone()
+          }
+          if (mat.userData.originalTransparent === undefined) {
+            mat.userData.originalTransparent = mat.transparent
+          }
           mat.envMapIntensity = 1.15
+          mat.side = THREE.FrontSide
           const maps = [mat.map, mat.normalMap, mat.roughnessMap, mat.metalnessMap, mat.emissiveMap, mat.aoMap]
           for (const tex of maps) {
             if (!tex) continue
@@ -76,9 +147,10 @@ export function TowerModel({
               texturePromises.push(img.decode().catch(() => {}))
             }
           }
-          if (dissolveUniforms) patchDissolveMaterial(mat, dissolveUniforms)
+          if (ghostUniforms) patchTowerGhostMaterial(mat, ghostUniforms)
           mat.needsUpdate = true
         }
+        obj.renderOrder = 2
         obj.castShadow = shadows
         obj.receiveShadow = shadows
         if (obj.name) {
@@ -95,7 +167,7 @@ export function TowerModel({
       triangleCount: tris,
       texturePromises,
     }
-  }, [scene, shadows, dissolveUniforms])
+  }, [scene, shadows, ghostUniforms])
 
   useEffect(() => {
     if (towerCenterRef && Number.isFinite(centerY)) {

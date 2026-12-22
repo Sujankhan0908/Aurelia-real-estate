@@ -108,9 +108,12 @@ export interface FilmPhases {
 
 export function samplePhases(u: number, out: FilmPhases): FilmPhases {
   const { windows } = ENTER_FLOOR_CONFIG
+  const ed = windows.earlyDusk
+  const duskIn = ed.enabled ? smoothstep(ed.start, ed.end, u) : 0
+  const duskOut = ed.enabled ? 1 - smoothstep(ed.exitStart, ed.exitEnd, u) : 0
   out.reveal = smoothstep(windows.reveal.start, windows.reveal.end, u)
   out.engulf = smoothstep(windows.engulf.start, windows.engulf.end, u)
-  out.dusk = smoothstep(windows.dusk.start, windows.dusk.end, u)
+  out.dusk = duskIn * duskOut
   out.interior = smoothstep(windows.interiorLights.start, windows.interiorLights.end, u)
   return out
 }
@@ -135,11 +138,60 @@ interface Station {
 const AZ_PLAN = -0.1745
 const AZ_GREAT = -FILM_TRANSITION_CONFIG.greatRoomTarget.rotationY
 
+function hermiteVec3(
+  p0: THREE.Vector3,
+  v0: THREE.Vector3,
+  p1: THREE.Vector3,
+  v1: THREE.Vector3,
+  t: number,
+  dt: number,
+  out: THREE.Vector3,
+) {
+  const t2 = t * t
+  const t3 = t2 * t
+  const h00 = 2 * t3 - 3 * t2 + 1
+  const h10 = (t3 - 2 * t2 + t) * dt
+  const h01 = -2 * t3 + 3 * t2
+  const h11 = (t3 - t2) * dt
+  out
+    .set(0, 0, 0)
+    .addScaledVector(p0, h00)
+    .addScaledVector(v0, h10)
+    .addScaledVector(p1, h01)
+    .addScaledVector(v1, h11)
+}
+
+function hermiteScalar(p0: number, v0: number, p1: number, v1: number, t: number, dt: number): number {
+  const t2 = t * t
+  const t3 = t2 * t
+  const h00 = 2 * t3 - 3 * t2 + 1
+  const h10 = (t3 - 2 * t2 + t) * dt
+  const h01 = -2 * t3 + 3 * t2
+  const h11 = (t3 - t2) * dt
+  return h00 * p0 + h10 * v0 + h01 * p1 + h11 * v1
+}
+
+interface EntryKnot {
+  u: number
+  pos: THREE.Vector3
+  vel: THREE.Vector3
+  tgt: THREE.Vector3
+  tVel: THREE.Vector3
+  fov: number
+  fVel: number
+  offX: number
+  oxVel: number
+  offY: number
+  oyVel: number
+}
+
 export class FilmRig {
   private posCurve: THREE.CatmullRomCurve3
   private tgtCurve: THREE.CatmullRomCurve3
   private optCurve: THREE.CatmullRomCurve3
   private mapW: (w: number) => number
+  private entryKnots: EntryKnot[]
+  private entryRoll0: number
   private tmpA = new THREE.Vector3()
   private tmpB = new THREE.Vector3()
   private tmpOpt = new THREE.Vector3()
@@ -246,6 +298,115 @@ export class FilmRig {
       }
     })
     this.mapW = monotone(xs, ys)
+
+    // --- C1-continuous terrace-arrival & walk-in route for u in (0.50, 1.00) ONLY ---
+    const eps = 0.002
+    const t50 = clamp01(this.mapW(0.5))
+    const t50m = clamp01(this.mapW(0.5 - eps))
+    const p50 = this.posCurve.getPoint(t50)
+    const p50m = this.posCurve.getPoint(t50m)
+    const v50 = p50.clone().sub(p50m).divideScalar(eps)
+    const tg50 = this.tgtCurve.getPoint(t50)
+    const tg50m = this.tgtCurve.getPoint(t50m)
+    const vt50 = tg50.clone().sub(tg50m).divideScalar(eps)
+    const o50 = this.optCurve.getPoint(t50)
+    const o50m = this.optCurve.getPoint(t50m)
+    const vo50 = o50.clone().sub(o50m).divideScalar(eps)
+
+    const t50r = clamp01(this.mapW(0.5 - 0.004))
+    this.lookQuat(this.posCurve.getPoint(t50r), this.tgtCurve.getPoint(t50r), this.qa)
+    this.lookQuat(p50, tg50, this.qb)
+    const yaw = (q: THREE.Quaternion) => new THREE.Euler().setFromQuaternion(q, 'YXZ').y
+    let dy50 = yaw(this.qb) - yaw(this.qa)
+    while (dy50 > Math.PI) dy50 -= Math.PI * 2
+    while (dy50 < -Math.PI) dy50 += Math.PI * 2
+    this.entryRoll0 = THREE.MathUtils.clamp(dy50 * 3.2, -0.045, 0.045)
+
+    const { gapCenterX, eyeLocalY, balconyZ, insideZ, arrivalU, insideU } = ENTER_FLOOR_CONFIG.entryRoute
+    const eyeWorldY = gy + eyeLocalY
+    const walkVelZ = (insideZ - balconyZ) / Math.max(insideU - arrivalU, 0.01)
+    const walkVel = V(0, 0, walkVelZ)
+
+    this.entryKnots = [
+      {
+        u: 0.5,
+        pos: p50,
+        vel: v50,
+        tgt: tg50,
+        tVel: vt50,
+        fov: o50.x,
+        fVel: vo50.x,
+        offX: o50.y,
+        oxVel: vo50.y,
+        offY: o50.z,
+        oyVel: vo50.z,
+      },
+      {
+        u: 0.55,
+        pos: V(-0.9, gy + 0.85, 3.55),
+        vel: V(-12.0, -4.5, -22.0),
+        tgt: V(gapCenterX, eyeWorldY - 0.02, 1.05),
+        tVel: V(-0.8, -0.5, -18.0),
+        fov: 35,
+        fVel: 95,
+        offX: 0,
+        oxVel: 0,
+        offY: 0,
+        oyVel: 0,
+      },
+      {
+        u: arrivalU,
+        pos: V(gapCenterX, eyeWorldY, balconyZ),
+        vel: walkVel,
+        tgt: V(gapCenterX, eyeWorldY - 0.06, -0.6),
+        tVel: V(0, 0, walkVelZ),
+        fov: 40,
+        fVel: 22.2,
+        offX: 0,
+        oxVel: 0,
+        offY: 0,
+        oyVel: 0,
+      },
+      {
+        u: insideU,
+        pos: V(gapCenterX, eyeWorldY, insideZ),
+        vel: walkVel,
+        tgt: V(gapCenterX, eyeWorldY - 0.06, -1.6),
+        tVel: V(0, 0, walkVelZ),
+        fov: 44,
+        fVel: 0,
+        offX: 0,
+        oxVel: 0,
+        offY: 0,
+        oyVel: 0,
+      },
+      {
+        u: 0.89,
+        pos: V(-1.35, gy + 2.35, 4.15),
+        vel: V(1.2, 18.0, 22.0),
+        tgt: V(-0.55, gy + 0.25, -0.2),
+        tVel: V(4.2, -1.5, 4.0),
+        fov: 40,
+        fVel: -36,
+        offX: planOffX * 0.45,
+        oxVel: 0,
+        offY: planOffY * 0.45,
+        oyVel: 0,
+      },
+      {
+        u: 1.0,
+        pos: planPos,
+        vel: V(0, 0, 0),
+        tgt: planTgt,
+        tVel: V(0, 0, 0),
+        fov: planFov,
+        fVel: 0,
+        offX: planOffX,
+        oxVel: 0,
+        offY: planOffY,
+        oyVel: 0,
+      },
+    ]
   }
 
   private lookQuat(pos: THREE.Vector3, tgt: THREE.Vector3, out: THREE.Quaternion) {
@@ -254,6 +415,33 @@ export class FilmRig {
   }
 
   sample(w: number, out: FilmPose) {
+    if (w > 0.5 && w < 1.0) {
+      const ks = this.entryKnots
+      let i = 0
+      while (i < ks.length - 2 && w > ks[i + 1].u) i++
+      const a = ks[i]
+      const b = ks[i + 1]
+      const dtSeg = Math.max(b.u - a.u, 1e-6)
+      const s = clamp01((w - a.u) / dtSeg)
+
+      const { arrivalU, insideU } = ENTER_FLOOR_CONFIG.entryRoute
+      if (a.u >= arrivalU && b.u <= insideU) {
+        out.position.copy(a.pos).lerp(b.pos, s)
+        out.target.copy(a.tgt).lerp(b.tgt, s)
+        out.fov = THREE.MathUtils.lerp(a.fov, b.fov, s)
+        out.offsetX = 0
+        out.offsetY = 0
+      } else {
+        hermiteVec3(a.pos, a.vel, b.pos, b.vel, s, dtSeg, out.position)
+        hermiteVec3(a.tgt, a.tVel, b.tgt, b.tVel, s, dtSeg, out.target)
+        out.fov = hermiteScalar(a.fov, a.fVel, b.fov, b.fVel, s, dtSeg)
+        out.offsetX = hermiteScalar(a.offX, a.oxVel, b.offX, b.oxVel, s, dtSeg)
+        out.offsetY = hermiteScalar(a.offY, a.oyVel, b.offY, b.oyVel, s, dtSeg)
+      }
+      out.roll = this.entryRoll0 * (1 - smoothstep(0.5, 0.55, w))
+      return
+    }
+
     const t = clamp01(this.mapW(w))
     this.posCurve.getPoint(t, out.position)
     this.tgtCurve.getPoint(t, out.target)

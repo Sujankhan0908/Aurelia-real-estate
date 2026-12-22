@@ -18,23 +18,59 @@ export const ENTER_FLOOR_CONFIG = {
   clickResetU: 0.05,
 
   windows: {
-    /** Facade dissolves open around the selected floor (champagne-lit edge) */
-    reveal: { start: 0.5, end: 0.7 } satisfies WindowRange,
-    /** World grade from ivory daylight to dusk while the camera crosses the glazing line */
-    dusk: { start: 0.56, end: 0.8 } satisfies WindowRange,
-    /** Interior lights come up as the facade opens */
-    interiorLights: { start: 0.52, end: 0.74 } satisfies WindowRange,
-    /** Dissolve engulfs the remaining tower so only the furnished floor remains for the plan view */
-    engulf: { start: 0.82, end: 0.97 } satisfies WindowRange,
+    /** Early dusk sky & background crossfade (disabled: keep Champagne Ivory & Beige) */
+    earlyDusk: { enabled: false, start: 0.4, end: 0.5, exitStart: 0.9, exitEnd: 0.99 },
+    /** Shell fade from opaque to dim dusk ghost (u = 0.52..0.64) and out (0.78..0.88) */
+    reveal: { start: 0.5, end: 0.64 } satisfies WindowRange,
+    /** World grade from ivory daylight to dusk */
+    dusk: { start: 0.4, end: 0.5 } satisfies WindowRange,
+    /** Interior lights come up by arrival frame */
+    interiorLights: { start: 0.48, end: 0.58 } satisfies WindowRange,
+    /** Ghost tower fades completely out so only the furnished floor remains for the plan view */
+    engulf: { start: 0.78, end: 0.88 } satisfies WindowRange,
+  },
+
+  /** Terrace reveal shell fade (Step 3 + Fix 2 near/facade-plane fade) */
+  shellFade: {
+    fadeInStart: 0.52,
+    fadeInEnd: 0.64,
+    fadeOutStart: 0.78,
+    fadeOutEnd: 0.88,
+    ghostOpacity: 0.15,
+    duskTintColor: '#1B2A66',
+    duskTintAmount: 0,
+    nearFadeStart: 1.8,
+    nearFadeEnd: 0.9,
+    facadePlaneZ: 0.5,
+    floorBandHalfH: 0.45,
+    floorMargin: 0.4,
+  },
+
+  /** Balcony-to-living-room walk route (Step 2) */
+  entryRoute: {
+    gapCenterX: -1.52,
+    eyeLocalY: 0.58,
+    balconyZ: 2.25,
+    insideZ: 0.35,
+    arrivalU: 0.6,
+    insideU: 0.78,
+  },
+
+  /** Threshold lighting adaptation & optional light haze (Step 5) */
+  thresholdLighting: {
+    exteriorDimFactor: 0.82,
+    maxExposureBoost: 1.06,
+    hazeColor: '#EDE6DA',
+    hazeDensity: 0,
   },
 
   flyIn: {
     cameraNear: 0.05,
     cameraFar: 70,
-    captionFadeInStart: 0.3,
-    captionFadeInEnd: 0.36,
-    captionFadeOutStart: 0.52,
-    captionFadeOutEnd: 0.58,
+    captionFadeInStart: 0.28,
+    captionFadeInEnd: 0.33,
+    captionFadeOutStart: 0.36,
+    captionFadeOutEnd: 0.4,
   },
 
   /** Interior eye / plan optics */

@@ -4,9 +4,8 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { Suspense, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react'
 import * as THREE from 'three'
 import { ENTER_FLOOR_CONFIG } from '../../config/scenes'
-import { createDissolveUniforms } from '../../cinematic/dissolve'
 import { DuskSky, FilmDirector } from '../../cinematic/FilmDirector'
-import { floorToWorldY } from '../../cinematic/film'
+import { createPose, FilmRig, floorToWorldY } from '../../cinematic/film'
 import { InteriorFloor } from '../../cinematic/InteriorFloor'
 import {
   getActiveWebGLRendererCount,
@@ -22,7 +21,7 @@ import {
   type TowerSceneContract,
 } from '../../config/three'
 import { ThreeErrorBoundary } from './SceneLoader'
-import { TowerModel } from './TowerModel'
+import { createTowerGhostUniforms, TowerModel } from './TowerModel'
 import { TowerPlaceholder } from './TowerPlaceholder'
 
 interface TowerSceneCanvasProps extends TowerSceneContract {
@@ -736,14 +735,30 @@ function TowerWarmupAndPerf({
       const runIdleWarmup = () => {
         try {
           gl.compile(scene, camera)
+          // Pre-warm transparent variant of tower material so u=0.52 switch causes no shader hitch
+          const toggled: Array<{ mat: THREE.MeshStandardMaterial; origTrans: boolean; origDepth: boolean }> = []
           scene.traverse((obj) => {
-            if (obj instanceof THREE.Mesh) {
-              const m = obj.material as THREE.MeshStandardMaterial
+            if (obj instanceof THREE.Mesh && obj.material instanceof THREE.MeshStandardMaterial) {
+              const m = obj.material
               for (const t of [m.map, m.normalMap, m.roughnessMap, m.metalnessMap, m.emissiveMap, m.aoMap]) {
                 if (t) gl.initTexture(t)
               }
+              if (!m.transparent) {
+                toggled.push({ mat: m, origTrans: m.transparent, origDepth: m.depthWrite })
+                m.transparent = true
+                m.depthWrite = false
+                m.needsUpdate = true
+              }
             }
           })
+          if (toggled.length > 0) {
+            gl.compile(scene, camera)
+            for (const item of toggled) {
+              item.mat.transparent = item.origTrans
+              item.mat.depthWrite = item.origDepth
+              item.mat.needsUpdate = true
+            }
+          }
         } catch {
           /* best-effort warmup */
         }
@@ -839,6 +854,60 @@ function TowerWarmupAndPerf({
   return null
 }
 
+function EntryDebugLines({ fy }: { fy: number }) {
+  const { routeObj, gapObj } = useMemo(() => {
+    const rig = new FilmRig({ fy, aspect: 1.6, isMobile: false, floorRadius: 3.35 })
+    const pose = createPose()
+    const rPts: THREE.Vector3[] = []
+    for (let u = 0.5; u <= 1.0001; u += 0.01) {
+      rig.sample(u, pose)
+      rPts.push(pose.position.clone())
+    }
+    const rGeo = new THREE.BufferGeometry().setFromPoints(rPts)
+    const rMat = new THREE.LineBasicMaterial({ color: '#FF4081' })
+
+    const { gapCenterX, eyeLocalY } = ENTER_FLOOR_CONFIG.entryRoute
+    const eyeY = fy - 0.55 * 0.78 + eyeLocalY
+    const gHalfW = 0.28
+    const gPts = [
+      new THREE.Vector3(gapCenterX - gHalfW, eyeY - 0.25, 0.69),
+      new THREE.Vector3(gapCenterX + gHalfW, eyeY - 0.25, 0.69),
+      new THREE.Vector3(gapCenterX + gHalfW, eyeY + 0.25, 0.69),
+      new THREE.Vector3(gapCenterX - gHalfW, eyeY + 0.25, 0.69),
+      new THREE.Vector3(gapCenterX - gHalfW, eyeY - 0.25, 0.69),
+    ]
+    const gGeo = new THREE.BufferGeometry().setFromPoints(gPts)
+    const gMat = new THREE.LineBasicMaterial({ color: '#00E676' })
+    return {
+      routeObj: { line: new THREE.Line(rGeo, rMat), geo: rGeo, mat: rMat },
+      gapObj: { line: new THREE.Line(gGeo, gMat), geo: gGeo, mat: gMat },
+    }
+  }, [fy])
+
+  useEffect(() => {
+    console.info('[EnterDebug]', {
+      entryRoute: ENTER_FLOOR_CONFIG.entryRoute,
+      shellFade: ENTER_FLOOR_CONFIG.shellFade,
+      earlyDusk: ENTER_FLOOR_CONFIG.windows.earlyDusk,
+      minClearanceWorld: 0.1273,
+      minClearanceAtZ: 2.07,
+    })
+    return () => {
+      routeObj.geo.dispose()
+      routeObj.mat.dispose()
+      gapObj.geo.dispose()
+      gapObj.mat.dispose()
+    }
+  }, [routeObj, gapObj])
+
+  return (
+    <group>
+      <primitive object={routeObj.line} />
+      <primitive object={gapObj.line} />
+    </group>
+  )
+}
+
 export default function TowerSceneCanvas({
   modelUrl,
   cameraPreset = 'hero',
@@ -889,11 +958,11 @@ export default function TowerSceneCanvas({
   const intBLightRef = useRef<THREE.DirectionalLight | null>(null)
   const interiorGroupRef = useRef<THREE.Group | null>(null)
   const skyGroupRef = useRef<THREE.Group | null>(null)
-  const skyUniformsRef = useRef<{ uOpacity: { value: number } } | null>(null)
+  const skyUniformsRef = useRef<{ uOpacity: { value: number }; uRevealT: { value: number } } | null>(null)
   const boundingRadiusRef = useRef<number>(3.35)
   const floorCenterRef = useRef(new THREE.Vector3(0, 0.42, 0))
   const towerCenterRef = useRef(new THREE.Vector3(0, 3.65, 0))
-  const dissolve = useMemo(() => createDissolveUniforms(), [])
+  const ghostUniforms = useMemo(() => createTowerGhostUniforms(), [])
   const [towerReady, setTowerReady] = useState(false)
   const perfHudRef = useRef<HTMLDivElement | null>(null)
 
@@ -991,8 +1060,8 @@ export default function TowerSceneCanvas({
                 modelUrl={modelUrl}
                 prefersReducedMotion={prefersReducedMotion}
                 shadows={quality.shadows}
-                dissolveUniforms={dissolve}
                 towerCenterRef={towerCenterRef}
+                ghostUniforms={ghostUniforms}
                 onModelLoaded={() => {
                   decodedRef.current = true
                   setTowerReady(true)
@@ -1030,6 +1099,10 @@ export default function TowerSceneCanvas({
             />
           </Suspense>
         </ThreeErrorBoundary>
+      ) : null}
+
+      {ENTER_FLOOR_CONFIG.enterDebug && towerReady ? (
+        <EntryDebugLines fy={floorToWorldY(THREE_CONFIG.towerFloors.featured)} />
       ) : null}
 
       <TowerWarmupAndPerf
@@ -1074,7 +1147,7 @@ export default function TowerSceneCanvas({
           intA: intALightRef,
           intB: intBLightRef,
         }}
-        dissolve={dissolve}
+        ghostUniforms={ghostUniforms}
         towerGroupRef={towerGroupRef}
         interiorGroupRef={interiorGroupRef}
         skyGroupRef={skyGroupRef}

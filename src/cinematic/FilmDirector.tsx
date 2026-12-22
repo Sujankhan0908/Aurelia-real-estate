@@ -8,7 +8,7 @@ import { ENTER_FLOOR_CONFIG } from '../config/scenes'
 import { FILM_TRANSITION_CONFIG } from '../config/stage'
 import { THREE_CONFIG, type EnterSequenceState } from '../config/three'
 import { useStableOrbit, type OrbitStageKind } from '../hooks/useStableOrbit'
-import type { DissolveUniforms } from './dissolve'
+import type { TowerGhostUniforms } from '../components/three/TowerModel'
 import {
   FilmRig,
   INTERIOR,
@@ -17,6 +17,7 @@ import {
   floorToWorldY,
   interiorGroupY,
   samplePhases,
+  smoothstep,
   type FilmPhases,
 } from './film'
 
@@ -41,11 +42,11 @@ interface FilmDirectorProps {
   isFloorDraggingRef: MutableRefObject<boolean>
   suppressFactorRef: MutableRefObject<number>
   lights: FilmLightRefs
-  dissolve: DissolveUniforms
+  ghostUniforms: TowerGhostUniforms
   towerGroupRef: MutableRefObject<THREE.Group | null>
   interiorGroupRef: MutableRefObject<THREE.Group | null>
   skyGroupRef: MutableRefObject<THREE.Group | null>
-  skyUniformsRef: MutableRefObject<{ uOpacity: { value: number } } | null>
+  skyUniformsRef: MutableRefObject<{ uOpacity: { value: number }; uRevealT: { value: number } } | null>
   boundingRadiusRef: MutableRefObject<number>
   floorCenterRef: MutableRefObject<THREE.Vector3>
   towerCenterRef: MutableRefObject<THREE.Vector3>
@@ -69,7 +70,7 @@ export function FilmDirector({
   isFloorDraggingRef,
   suppressFactorRef,
   lights,
-  dissolve,
+  ghostUniforms,
   towerGroupRef,
   interiorGroupRef,
   skyGroupRef,
@@ -78,7 +79,7 @@ export function FilmDirector({
   floorCenterRef,
   towerCenterRef,
 }: FilmDirectorProps) {
-  const { camera, size, scene, invalidate } = useThree()
+  const { camera, size, scene, gl, invalidate } = useThree()
   const orbit = useStableOrbit({
     prefersReducedMotion,
     isUserDraggingRef,
@@ -104,6 +105,11 @@ export function FilmDirector({
       lastOffX: 1e9,
       lastOffY: 1e9,
       pivotWorld: new THREE.Vector3(),
+      shellTintCol: new THREE.Color(ENTER_FLOOR_CONFIG.shellFade.duskTintColor),
+      hazeFog: new THREE.FogExp2(
+        ENTER_FLOOR_CONFIG.thresholdLighting.hazeColor,
+        ENTER_FLOOR_CONFIG.thresholdLighting.hazeDensity,
+      ),
     }),
     [],
   )
@@ -147,9 +153,13 @@ export function FilmDirector({
       if (o?.post !== undefined) post = o.post
     }
 
-    // Single smoothing source (ScrollTrigger scrub 0.8); snap immediately on init or wake from pause
+    // Single smoothing source (ScrollTrigger scrub 0.8); snap immediately on init, wake from pause, or dev ?progress=
+    const devFrozen =
+      import.meta.env.DEV &&
+      typeof window !== 'undefined' &&
+      new URLSearchParams(window.location.search).has('progress')
     const wokeFromPause = s.wasPaused
-    if (!s.init || wokeFromPause) {
+    if (!s.init || wokeFromPause || devFrozen) {
       if (wokeFromPause && ENTER_FLOOR_CONFIG.enterDebug) {
         console.warn('[FilmDirector] Snapped damped state on wake-up', { u, post })
       }
@@ -230,7 +240,15 @@ export function FilmDirector({
 
     // Phases & group visibility are a pure function of CURRENT target u (never damped state)
     const ph = samplePhases(u, s.phases)
-    const lightScale = THREE.MathUtils.lerp(1, 0.38, ph.dusk)
+    const { shellFade, entryRoute, thresholdLighting } = ENTER_FLOOR_CONFIG
+    const inWindow = u >= 0.5 && u < 1.0
+
+    // Step 5: Lighting adaptation along the walk from terrace into living room
+    const walkT = inWindow
+      ? smoothstep(entryRoute.arrivalU, entryRoute.insideU, u) * (1 - smoothstep(0.88, 0.98, u))
+      : 0
+    const extDim = THREE.MathUtils.lerp(1, thresholdLighting.exteriorDimFactor, walkT)
+    const lightScale = THREE.MathUtils.lerp(1, 0.38, ph.dusk) * extDim
     s.dir.set(0, 0, -1).applyQuaternion(camera.quaternion)
     s.camRight.crossVectors(s.up, s.dir).normalize()
     s.camUp.crossVectors(s.dir, s.camRight).normalize()
@@ -254,51 +272,100 @@ export function FilmDirector({
     }
     if (lights.ambient.current) lights.ambient.current.intensity = 0.28 * lightScale + 0.1 * ph.interior
     if (lights.hemi.current) lights.hemi.current.intensity = 0.45 * lightScale + 0.1 * ph.interior
-    if (lights.intA.current) lights.intA.current.intensity = 1.65 * ph.interior
-    if (lights.intB.current) lights.intB.current.intensity = 1.15 * ph.interior
-    scene.environmentIntensity = THREE.MathUtils.lerp(1, 0.6, ph.dusk)
+    const intGain = inWindow ? 0.6 + 0.4 * walkT : 1.0
+    if (lights.intA.current) lights.intA.current.intensity = 1.65 * ph.interior * intGain
+    if (lights.intB.current) lights.intB.current.intensity = 1.15 * ph.interior * intGain
+    scene.environmentIntensity = THREE.MathUtils.lerp(1, 0.6, ph.dusk) * extDim
+    gl.toneMappingExposure = inWindow ? THREE.MathUtils.lerp(1, thresholdLighting.maxExposureBoost, walkT) : 1.0
 
-    // Facade dissolve around the selected residence
-    const du = dissolve
-    const on = ph.reveal > 0.001 && ph.engulf < 0.999
-    du.uDissolveOn.value = on ? 1 : 0
-    du.uDissolveCenter.value.set(0, s.fy, 0.4)
-    const e = Math.pow(ph.engulf, 1.5)
-    du.uDissolveRadii.value.set(
-      THREE.MathUtils.lerp(3.0 * ph.reveal, 14, e),
-      THREE.MathUtils.lerp(0.55 * ph.reveal, 14, e),
-      THREE.MathUtils.lerp(2.7 * ph.reveal, 14, e),
-    )
-    du.uDissolveGlow.value = 1.6 * (1 - ph.engulf)
-    if (towerGroupRef.current) towerGroupRef.current.visible = ph.engulf < 0.999
+    // Optional very small exterior haze inside the window only
+    if (inWindow && walkT < 0.99) {
+      s.hazeFog.density = thresholdLighting.hazeDensity * (1 - walkT) * (1 - ph.engulf)
+      if (scene.fog !== s.hazeFog) scene.fog = s.hazeFog
+    } else if (scene.fog !== null) {
+      scene.fog = null
+    }
 
-    // Interior is always positioned inside the tower at the selected floor
+    // Step 3: Tower shell fade (opaque -> dim dusk ghost -> hidden)
+    const fadeInT = prefersReducedMotion
+      ? u >= shellFade.fadeInStart
+        ? 1
+        : 0
+      : smoothstep(shellFade.fadeInStart, shellFade.fadeInEnd, u)
+    const fadeOutT = prefersReducedMotion
+      ? u >= shellFade.fadeOutEnd
+        ? 1
+        : 0
+      : smoothstep(shellFade.fadeOutStart, shellFade.fadeOutEnd, u)
+    const towerAlpha =
+      u < shellFade.fadeInStart
+        ? 1
+        : u < shellFade.fadeOutStart
+          ? THREE.MathUtils.lerp(1, shellFade.ghostOpacity, fadeInT)
+          : THREE.MathUtils.lerp(shellFade.ghostOpacity, 0, fadeOutT)
+    const isTransparent = u >= shellFade.fadeInStart && towerAlpha > 0.001
+    ghostUniforms.uGhostFadeOn.value = isTransparent ? 1 : 0
+    ghostUniforms.uFloorY.value = s.fy
+
+    if (towerGroupRef.current) {
+      towerGroupRef.current.visible = towerAlpha > 0.001
+      towerGroupRef.current.traverse((obj) => {
+        if (obj instanceof THREE.Mesh && obj.material instanceof THREE.MeshStandardMaterial) {
+          const mat = obj.material
+          const origCol = (mat.userData.originalColor as THREE.Color | undefined) ?? mat.color
+          if (isTransparent) {
+            if (!mat.transparent) {
+              mat.transparent = true
+              mat.depthWrite = false
+              mat.needsUpdate = true
+            }
+            mat.side = THREE.FrontSide
+            mat.opacity = towerAlpha
+            mat.color.copy(origCol).lerp(s.shellTintCol, shellFade.duskTintAmount * fadeInT)
+            obj.renderOrder = 2
+          } else {
+            if (mat.transparent) {
+              mat.transparent = Boolean(mat.userData.originalTransparent)
+              mat.depthWrite = true
+              mat.needsUpdate = true
+            }
+            mat.opacity = 1
+            mat.color.copy(origCol)
+          }
+        }
+      })
+    }
+
+    // Interior is always positioned inside the tower at the selected floor (renders first, opaque)
     const ig = interiorGroupRef.current
     if (ig) {
-      ig.visible = ph.reveal > 0.001 || ph.interior > 0.001
+      ig.visible = u >= 0.48 || ph.interior > 0.001 || ph.reveal > 0.001
       ig.position.set(0, interiorGroupY(s.fy), 0)
       ig.scale.setScalar(INTERIOR.scale)
     }
 
-    // Dusk sky follows the camera (no parallax), fades in with the grade
+    // Dusk sky follows the camera (no parallax), vertical top-down reveal with warm horizon leading
     const sg = skyGroupRef.current
     if (sg) {
       sg.visible = ph.dusk > 0.005
       sg.position.copy(camera.position)
     }
-    if (skyUniformsRef.current) skyUniformsRef.current.uOpacity.value = ph.dusk
+    if (skyUniformsRef.current) {
+      skyUniformsRef.current.uOpacity.value = ph.dusk > 0.005 ? 1.0 : 0.0
+      skyUniformsRef.current.uRevealT.value = ph.dusk
+    }
   })
 
   return <OrbitControls ref={orbit.controlsRef} {...orbit.controlsProps} />
 }
 
-/** Dusk gradient dome with horizon lights; opacity driven by the director. */
+/** Dusk gradient dome with vertical top-down reveal; no navy-on-ivory mixing. */
 export function DuskSky({
   groupRef,
   uniformsRef,
 }: {
   groupRef: MutableRefObject<THREE.Group | null>
-  uniformsRef: MutableRefObject<{ uOpacity: { value: number } } | null>
+  uniformsRef: MutableRefObject<{ uOpacity: { value: number }; uRevealT: { value: number } } | null>
 }) {
   const { shader, starGeo } = useMemo(() => {
     const { skyGradient } = ENTER_FLOOR_CONFIG.insideFloor
@@ -306,27 +373,39 @@ export function DuskSky({
       uTop: { value: new THREE.Color(skyGradient.top) },
       uMid: { value: new THREE.Color(skyGradient.mid) },
       uHorizon: { value: new THREE.Color(skyGradient.horizon) },
+      uPeach: { value: new THREE.Color('#E8C9B0') },
       uBottom: { value: new THREE.Color(FILM_TRANSITION_CONFIG.floorStageBackground.gradientBottom) },
       uOpacity: { value: 0 },
+      uRevealT: { value: 0 },
     }
     const sh = {
       uniforms,
       vertexShader: `
         varying vec3 vDir;
+        varying vec4 vClipPos;
         void main() {
           vDir = normalize(position);
-          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          vClipPos = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          gl_Position = vClipPos;
         }`,
       fragmentShader: `
-        uniform vec3 uTop; uniform vec3 uMid; uniform vec3 uHorizon; uniform vec3 uBottom; uniform float uOpacity;
+        uniform vec3 uTop; uniform vec3 uMid; uniform vec3 uHorizon; uniform vec3 uPeach; uniform vec3 uBottom; uniform float uOpacity; uniform float uRevealT;
         varying vec3 vDir;
+        varying vec4 vClipPos;
         void main() {
           float dirY = vDir.y;
           float above = smoothstep(-0.04, 0.06, dirY);
           float h = clamp(dirY * 1.6, 0.0, 1.0);
           vec3 sky = mix(uHorizon, uMid, smoothstep(0.0, 0.28, h));
           sky = mix(sky, uTop, smoothstep(0.28, 0.85, h));
-          gl_FragColor = vec4(mix(uBottom, sky, above), uOpacity);
+          vec3 baseCol = mix(uBottom, sky, above);
+          float sy = 1.0 - clamp((vClipPos.y / max(vClipPos.w, 0.0001)) * 0.5 + 0.5, 0.0, 1.0);
+          float edgeB = uRevealT * 1.25;
+          float edgeT = edgeB - 0.25;
+          float mask = 1.0 - smoothstep(edgeT, edgeB, sy);
+          float horizonBand = smoothstep(edgeT - 0.12, edgeT + 0.06, sy) * (1.0 - smoothstep(edgeT + 0.06, edgeB, sy));
+          vec3 finalCol = mix(baseCol, mix(uHorizon, uPeach, 0.55), clamp(horizonBand, 0.0, 1.0) * (1.0 - smoothstep(0.85, 1.0, uRevealT)));
+          gl_FragColor = vec4(finalCol, uOpacity * mask);
           #include <colorspace_fragment>
         }`,
     }
