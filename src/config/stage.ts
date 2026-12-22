@@ -128,10 +128,10 @@ export interface FloorplanPin3D {
 }
 
 export const pinPositions: Record<RoomId, [number, number, number]> = {
-  'great-room': [1.75, 0.52, 0.72],
-  'primary-suite': [-1.85, 0.52, -0.42],
-  'kitchen-dining': [1.35, 0.52, -1.15],
-  terrace: [2.15, 0.44, 1.35],
+  'great-room': [-0.55, 0.52, -0.35],
+  'primary-suite': [1.75, 0.52, 1.55],
+  'kitchen-dining': [1.45, 0.52, -1.15],
+  terrace: [-1.55, 0.48, 1.95],
 }
 
 export const FLOORPLAN_PINS_3D: readonly FloorplanPin3D[] = [

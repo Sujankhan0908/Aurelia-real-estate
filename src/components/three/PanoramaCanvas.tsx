@@ -1,14 +1,22 @@
-import { OrbitControls } from '@react-three/drei'
-import { Canvas } from '@react-three/fiber'
-import { useEffect, useRef, useState } from 'react'
+import { Html, OrbitControls } from '@react-three/drei'
+import { Canvas, useFrame, useThree } from '@react-three/fiber'
+import { useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react'
 import * as THREE from 'three'
-import { registerWebGLRenderer, THREE_CONFIG, type QualityTier } from '../../config/three'
+import {
+  registerWebGLRenderer,
+  THREE_CONFIG,
+  type PanoramaHotspot,
+  type QualityTier,
+  type RoomId,
+} from '../../config/three'
 
 interface PanoramaCanvasProps {
   imageUrl: string
   fallbackImageUrl: string
   qualityTier: QualityTier
   prefersReducedMotion: boolean
+  hotspots?: readonly PanoramaHotspot[]
+  onNavigateRoom?: (roomId: RoomId) => void
 }
 
 function PanoramaSphere({
@@ -65,24 +73,221 @@ function PanoramaSphere({
   )
 }
 
+function StepTransitionRig({
+  stepTargetRef,
+  prefersReducedMotion,
+  onCompleteStep,
+}: {
+  stepTargetRef: MutableRefObject<RoomId | null>
+  prefersReducedMotion: boolean
+  onCompleteStep: (roomId: RoomId) => void
+}) {
+  const { camera } = useThree()
+  const progressRef = useRef(0)
+  const resettingRef = useRef(false)
+
+  useFrame((_, rawDelta) => {
+    if (!(camera instanceof THREE.PerspectiveCamera)) return
+    const dt = Math.min(Math.max(rawDelta, 0), 0.05)
+    const targetRoom = stepTargetRef.current
+
+    if (targetRoom) {
+      if (prefersReducedMotion) {
+        stepTargetRef.current = null
+        onCompleteStep(targetRoom)
+        return
+      }
+      progressRef.current = Math.min(1, progressRef.current + dt / 0.22)
+      const ease = progressRef.current * progressRef.current * (3 - 2 * progressRef.current)
+      camera.fov = THREE.MathUtils.lerp(72, 56, ease)
+      camera.updateProjectionMatrix()
+      if (progressRef.current >= 1) {
+        stepTargetRef.current = null
+        progressRef.current = 0
+        resettingRef.current = true
+        onCompleteStep(targetRoom)
+      }
+    } else if (resettingRef.current) {
+      camera.fov = THREE.MathUtils.lerp(camera.fov, 72, Math.min(1, dt * 10))
+      camera.updateProjectionMatrix()
+      if (Math.abs(camera.fov - 72) < 0.15) {
+        camera.fov = 72
+        camera.updateProjectionMatrix()
+        resettingRef.current = false
+      }
+    }
+  })
+
+  return null
+}
+
+function FloorHotspotMarker({
+  hotspot,
+  prefersReducedMotion,
+  onSelect,
+}: {
+  hotspot: PanoramaHotspot
+  prefersReducedMotion: boolean
+  onSelect: (roomId: RoomId) => void
+}) {
+  const [hovered, setHovered] = useState(false)
+  const groupRef = useRef<THREE.Group>(null)
+  const pulseRef = useRef<THREE.Mesh>(null)
+  const pulseMatRef = useRef<THREE.MeshBasicMaterial>(null)
+
+  const chevronGeo = useMemo(() => {
+    const shape = new THREE.Shape()
+    // Forward-pointing chevron along +Y in local XY plane (lies flat along -Z after X/Z rotation)
+    shape.moveTo(0, 0.22)
+    shape.lineTo(0.2, 0.0)
+    shape.lineTo(0.12, -0.07)
+    shape.lineTo(0, 0.07)
+    shape.lineTo(-0.12, -0.07)
+    shape.lineTo(-0.2, 0.0)
+    shape.closePath()
+    return new THREE.ShapeGeometry(shape)
+  }, [])
+
+  useEffect(() => {
+    return () => {
+      chevronGeo.dispose()
+      document.body.style.cursor = ''
+    }
+  }, [chevronGeo])
+
+  const rad = (hotspot.azimuthDeg * Math.PI) / 180
+  const dist = hotspot.distance ?? 4.5
+  const posX = Math.sin(rad) * dist
+  const posZ = -Math.cos(rad) * dist
+
+  useFrame((state, rawDelta) => {
+    const dt = Math.min(Math.max(rawDelta, 0), 0.05)
+    if (groupRef.current) {
+      const targetScale = hovered ? 1.18 : 1.0
+      const cur = groupRef.current.scale.x
+      const next = prefersReducedMotion ? targetScale : THREE.MathUtils.lerp(cur, targetScale, Math.min(1, dt * 12))
+      groupRef.current.scale.setScalar(next)
+    }
+    if (!prefersReducedMotion && pulseRef.current && pulseMatRef.current) {
+      const t = (state.clock.elapsedTime * 0.75) % 1
+      const s = 1 + t * 0.55
+      pulseRef.current.scale.setScalar(s)
+      pulseMatRef.current.opacity = (1 - t) * (hovered ? 0.55 : 0.3)
+    }
+  })
+
+  return (
+    <group position={[posX, -1.62, posZ]}>
+      <group ref={groupRef} rotation={[-Math.PI / 2, 0, -rad]}>
+        {/* Invisible comfortable hit area */}
+        <mesh
+          onPointerOver={(e) => {
+            e.stopPropagation()
+            setHovered(true)
+            document.body.style.cursor = 'pointer'
+          }}
+          onPointerOut={(e) => {
+            e.stopPropagation()
+            setHovered(false)
+            document.body.style.cursor = ''
+          }}
+          onClick={(e) => {
+            e.stopPropagation()
+            document.body.style.cursor = ''
+            onSelect(hotspot.targetRoomId)
+          }}
+        >
+          <circleGeometry args={[0.72, 24]} />
+          <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+        </mesh>
+
+        {/* Soft expanding pulse ring */}
+        {!prefersReducedMotion && (
+          <mesh ref={pulseRef} position={[0, 0, -0.004]}>
+            <ringGeometry args={[0.42, 0.46, 36]} />
+            <meshBasicMaterial
+              ref={pulseMatRef}
+              color="#C9AF82"
+              transparent
+              opacity={0.3}
+              depthWrite={false}
+            />
+          </mesh>
+        )}
+
+        {/* Translucent charcoal disc */}
+        <mesh position={[0, 0, -0.002]}>
+          <circleGeometry args={[0.42, 36]} />
+          <meshBasicMaterial
+            color="#1D1C1A"
+            transparent
+            opacity={hovered ? 0.88 : 0.68}
+            depthWrite={false}
+          />
+        </mesh>
+
+        {/* Champagne gold outer ring */}
+        <mesh position={[0, 0, 0]}>
+          <ringGeometry args={[0.38, 0.43, 36]} />
+          <meshBasicMaterial
+            color={hovered ? '#E9B877' : '#C9AF82'}
+            transparent
+            opacity={hovered ? 0.98 : 0.82}
+            depthWrite={false}
+          />
+        </mesh>
+
+        {/* Directional ivory chevron arrow */}
+        <mesh geometry={chevronGeo} position={[0, -0.02, 0.004]}>
+          <meshBasicMaterial color="#FAF7F2" transparent opacity={0.96} depthWrite={false} />
+        </mesh>
+      </group>
+
+      {/* Compact floating destination pill above the floor disc */}
+      <Html center position={[0, 0.36, 0]} zIndexRange={[15, 0]}>
+        <div
+          className={`pointer-events-none rounded-full border border-[#FAF7F2]/20 bg-[#1D1C1A]/90 px-2.5 py-1 font-sans text-[10.5px] font-medium tracking-[0.06em] whitespace-nowrap text-[#FAF7F2] shadow-[0_6px_16px_rgba(29,28,26,0.28)] backdrop-blur-sm transition-all duration-200 ${
+            hovered ? 'scale-105 border-[#C9AF82]/70 opacity-100' : 'opacity-80'
+          }`}
+        >
+          {hotspot.label}
+        </div>
+      </Html>
+    </group>
+  )
+}
+
 export default function PanoramaCanvas({
   imageUrl,
   fallbackImageUrl,
   qualityTier,
   prefersReducedMotion,
+  hotspots = [],
+  onNavigateRoom,
 }: PanoramaCanvasProps) {
   const quality = THREE_CONFIG.quality[qualityTier]
   const glRef = useRef<THREE.WebGLRenderer | null>(null)
   const unregisterRendererRef = useRef<(() => void) | null>(null)
+  const stepTargetRef = useRef<RoomId | null>(null)
 
   useEffect(() => {
     return () => {
+      document.body.style.cursor = ''
       unregisterRendererRef.current?.()
       unregisterRendererRef.current = null
       glRef.current?.dispose()
       glRef.current = null
     }
   }, [])
+
+  const handleHotspotSelect = (roomId: RoomId) => {
+    if (!onNavigateRoom) return
+    if (prefersReducedMotion) {
+      onNavigateRoom(roomId)
+      return
+    }
+    stepTargetRef.current = roomId
+  }
 
   return (
     <Canvas
@@ -103,6 +308,23 @@ export default function PanoramaCanvas({
       <color attach="background" args={['#FAF7F2']} />
 
       <PanoramaSphere imageUrl={imageUrl} fallbackImageUrl={fallbackImageUrl} />
+
+      {hotspots.map((spot) => (
+        <FloorHotspotMarker
+          key={`${spot.targetRoomId}-${spot.azimuthDeg}`}
+          hotspot={spot}
+          prefersReducedMotion={prefersReducedMotion}
+          onSelect={handleHotspotSelect}
+        />
+      ))}
+
+      {onNavigateRoom && (
+        <StepTransitionRig
+          stepTargetRef={stepTargetRef}
+          prefersReducedMotion={prefersReducedMotion}
+          onCompleteStep={onNavigateRoom}
+        />
+      )}
 
       <OrbitControls
         enableZoom

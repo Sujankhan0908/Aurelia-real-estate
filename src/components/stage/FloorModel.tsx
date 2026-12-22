@@ -33,14 +33,11 @@ export function FloorModel({
   onLoaded,
 }: FloorModelProps) {
   const { scene } = useGLTF(modelUrl, THREE_CONFIG.compression.dracoDecoderPath)
-  const { camera, size: viewportSize } = useThree()
+  const { camera, size: viewportSize, invalidate } = useThree()
   const pinGroupRefs = useRef<(THREE.Group | null)[]>([])
   const pinButtonRefs = useRef<(HTMLButtonElement | null)[]>([])
   const projVec = useMemo(() => new THREE.Vector3(), [])
   const worldPos = useMemo(() => new THREE.Vector3(), [])
-  const centerWorld = useMemo(() => new THREE.Vector3(), [])
-  const outwardDir = useMemo(() => new THREE.Vector3(), [])
-  const toCamDir = useMemo(() => new THREE.Vector3(), [])
 
   const { scale, offset, triangleCount, sphereRadius, centerY } = useMemo(() => {
     const box = new THREE.Box3().setFromObject(scene)
@@ -126,20 +123,19 @@ export function FloorModel({
     }
   }, [modelUrl, triangleCount, onLoaded])
 
+  // Wake demand frameloop whenever pin visibility toggles so labels never stall mid-fade
+  useEffect(() => {
+    invalidate()
+  }, [pinsVisible, invalidate])
+
   // Single-opacity pin visibility driven by shared suppressFactorRef and >=40px tag gap
-  useFrame((state) => {
+  useFrame(() => {
     const rawAlpha = suppressFactorRef ? suppressFactorRef.current : 1
     const alpha = prefersReducedMotion ? (rawAlpha < 0.5 ? 0 : 1) : rawAlpha
 
     const placedLabels: Array<{ x0: number; x1: number; y0: number; y1: number }> = []
     const vw = viewportSize.width || 1440
     const vh = viewportSize.height || 900
-    const parent = pinGroupRefs.current[0]?.parent
-    if (parent && floorCenterRef) {
-      centerWorld.copy(floorCenterRef.current).applyMatrix4(parent.matrixWorld)
-    } else {
-      centerWorld.copy(state.camera.position).setY(0)
-    }
 
     FLOORPLAN_PINS_3D.forEach((_pin, idx) => {
       const grp = pinGroupRefs.current[idx]
@@ -153,21 +149,15 @@ export function FloorModel({
       }
 
       grp.getWorldPosition(worldPos)
-      outwardDir.subVectors(worldPos, centerWorld).setY(0)
-      if (outwardDir.lengthSq() > 0.0001) outwardDir.normalize()
-      toCamDir.subVectors(camera.position, worldPos).normalize()
-      const facingDot = outwardDir.dot(toCamDir)
-
       projVec.copy(worldPos).project(camera)
       const inView =
         Number.isFinite(projVec.x) &&
         Number.isFinite(projVec.y) &&
         projVec.z >= -1 &&
         projVec.z <= 1 &&
-        Math.abs(projVec.x) <= 0.96 &&
-        Math.abs(projVec.y) <= 0.92
+        Math.abs(projVec.x) <= 0.94 &&
+        Math.abs(projVec.y) <= 0.9
       const overlapsPanel = !isMobile && projVec.x < FILM_TRANSITION_CONFIG.pinPanelAvoidNdcX && projVec.y > -0.1
-      const facingAway = facingDot < -0.12
 
       const sx = (projVec.x * 0.5 + 0.5) * vw
       const sy = (-projVec.y * 0.5 + 0.5) * vh
@@ -177,20 +167,24 @@ export function FloorModel({
         (b) => !(box.x1 < b.x0 || box.x0 > b.x1 || box.y1 < b.y0 || box.y0 > b.y1),
       )
 
-      const visible = inView && !overlapsPanel && !facingAway && !collides
+      const visible = inView && !overlapsPanel && !collides
       btn.style.opacity = visible ? alpha.toFixed(3) : '0'
-      btn.style.pointerEvents = visible && alpha > 0.85 ? 'auto' : 'none'
+      btn.style.pointerEvents = visible && alpha > 0.35 ? 'auto' : 'none'
       if (visible) {
         placedLabels.push(box)
       }
     })
+
+    if (pinsVisible && alpha > 0.005 && alpha < 0.99) {
+      invalidate()
+    }
   })
 
   return (
     <group>
       <primitive object={scene} scale={scale} position={offset} />
 
-      {/* Tiny dark translucent tags with small ring icon on the left */}
+      {/* Luxury dark charcoal pill labels anchored to actual 3D room coordinates */}
       {FLOORPLAN_PINS_3D.map((pin, idx) => (
         <group
           key={pin.id}
@@ -205,16 +199,20 @@ export function FloorModel({
                 pinButtonRefs.current[idx] = el
               }}
               type="button"
-              onClick={() => onSelectRoom(pin.id)}
+              onPointerDown={(e) => e.stopPropagation()}
+              onMouseDown={(e) => e.stopPropagation()}
+              onClick={(e) => {
+                e.stopPropagation()
+                onSelectRoom(pin.id)
+              }}
               aria-label={`Open 360° tour of ${pin.label}`}
               style={{
                 opacity: 0,
                 pointerEvents: 'none',
-                transition: 'none',
               }}
-              className="group/pin inline-flex items-center gap-1.5 rounded-full border border-ivory-50/15 bg-[#070b1a]/80 px-2.5 py-1 text-[10.5px] font-medium tracking-[0.03em] whitespace-nowrap text-ivory-50 backdrop-blur-sm hover:border-[#E9B877]/60 hover:bg-[#070b1a]/95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#E9B877]"
+              className="group/pin inline-flex cursor-pointer items-center gap-2 rounded-full border border-[#FAF7F2]/18 bg-[#1D1C1A]/90 px-3 py-1.5 font-sans text-[11px] font-medium tracking-[0.06em] whitespace-nowrap text-[#FAF7F2] shadow-[0_8px_20px_rgba(29,28,26,0.22)] backdrop-blur-sm transition-all duration-200 hover:scale-105 hover:border-[#C9AF82]/65 hover:bg-[#1D1C1A] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#C9AF82]"
             >
-              <span className="h-2 w-2 shrink-0 rounded-full border-[1.5px] border-[#E9B877] transition-transform duration-200 group-hover/pin:scale-125" />
+              <span className="h-2 w-2 shrink-0 rounded-full bg-[#B89B6A] shadow-[0_0_6px_rgba(184,155,106,0.65)] transition-transform duration-200 group-hover/pin:scale-125 group-hover/pin:bg-[#C9AF82]" />
               <span>{pin.label}</span>
             </button>
           </Html>

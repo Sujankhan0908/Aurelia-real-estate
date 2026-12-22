@@ -17,6 +17,15 @@ export interface PanoramaRoom {
   pinPosition: { x: number; y: number }
 }
 
+export interface PanoramaHotspot {
+  targetRoomId: RoomId
+  label: string
+  /** Horizontal azimuth in degrees around the viewer (0 = forward -Z, -90 = left, +90 = right, 180 = behind) */
+  azimuthDeg: number
+  /** Radial distance on the floor plane inside the 360° sphere */
+  distance?: number
+}
+
 export interface TowerCompressionConfig {
   /** Path to Draco WASM/JS decoder directory when final GLB is integrated */
   dracoDecoderPath: string
@@ -155,6 +164,25 @@ export const THREE_CONFIG = {
       pinPosition: { x: 74, y: 66 },
     },
   ] satisfies readonly PanoramaRoom[],
+  /** Sequential forward + back floor arrows per room matching the slide bar order */
+  panoramaHotspots: {
+    'great-room': [
+      { targetRoomId: 'primary-suite', label: 'Primary Suite', azimuthDeg: 90, distance: 4.3 },
+      { targetRoomId: 'terrace', label: 'Terrace', azimuthDeg: -90, distance: 4.3 },
+    ],
+    'primary-suite': [
+      { targetRoomId: 'kitchen-dining', label: 'Kitchen & Dining', azimuthDeg: -25, distance: 4.5 },
+      { targetRoomId: 'great-room', label: 'Great Room', azimuthDeg: 155, distance: 4.5 },
+    ],
+    'kitchen-dining': [
+      { targetRoomId: 'terrace', label: 'Terrace', azimuthDeg: 8, distance: 4.4 },
+      { targetRoomId: 'primary-suite', label: 'Primary Suite', azimuthDeg: -172, distance: 4.4 },
+    ],
+    terrace: [
+      { targetRoomId: 'great-room', label: 'Great Room', azimuthDeg: -25, distance: 4.5 },
+      { targetRoomId: 'kitchen-dining', label: 'Kitchen & Dining', azimuthDeg: 155, distance: 4.5 },
+    ],
+  } satisfies Record<RoomId, readonly PanoramaHotspot[]>,
   compression: {
     dracoDecoderPath: '/draco/',
     ktx2TranscoderPath: '/basis/',
