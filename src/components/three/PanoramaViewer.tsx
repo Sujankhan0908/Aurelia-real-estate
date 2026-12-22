@@ -98,8 +98,29 @@ export function PanoramaViewer({
         </ThreeErrorBoundary>
       </div>
 
-      {/* Top Floating HUD */}
-      <div className="pointer-events-none relative z-10 flex flex-wrap items-start justify-between gap-4 p-5 sm:p-8">
+      {/* Top Floating HUD — Mobile (<768px) */}
+      <div className="pointer-events-none relative z-10 flex items-center justify-between p-6 md:hidden">
+        <button
+          type="button"
+          onClick={onClose}
+          className="pointer-events-auto inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-full bg-[#FAF7F2]/95 px-4 py-2 font-sans text-sm font-medium text-[#1D1B18] shadow-[0_6px_20px_rgba(29,27,24,0.16)]"
+        >
+          <ArrowLeft className="h-4 w-4 text-[#A58B62]" />
+          <span>Floorplan</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Close 360° tour"
+          className="pointer-events-auto flex h-11 w-11 cursor-pointer items-center justify-center rounded-full bg-[#FAF7F2]/95 text-[#1D1B18] shadow-[0_6px_20px_rgba(29,27,24,0.16)]"
+        >
+          <X className="h-5 w-5" />
+        </button>
+      </div>
+
+      {/* Top Floating HUD — Desktop/Tablet (>=768px) */}
+      <div className="pointer-events-none relative z-10 hidden flex-wrap items-start justify-between gap-4 p-5 sm:p-8 md:flex">
         <button
           type="button"
           onClick={onClose}
@@ -134,8 +155,42 @@ export function PanoramaViewer({
         </div>
       </div>
 
-      {/* Bottom Floating Room Switcher with Previous / Next Navigation */}
-      <div className="pointer-events-none relative z-10 flex flex-col items-center gap-3 p-5 sm:p-8">
+      {/* Bottom Compact Sheet — Mobile (<768px) */}
+      <div className="pointer-events-auto relative z-10 rounded-t-2xl bg-[#FAF7F2] px-6 pt-5 pb-6 shadow-[0_-10px_30px_rgba(29,27,24,0.14)] md:hidden">
+        <p className="font-display text-3xl leading-tight font-light text-[#1D1B18]">
+          {activeRoom.label}
+        </p>
+        <p className="mt-1 text-[15px] leading-snug text-[#6E655A]">
+          {activeRoom.subtitle}. Swipe to look around.
+        </p>
+
+        <nav
+          aria-label="Residence Room Switcher"
+          className="mt-4 flex flex-wrap items-center gap-2"
+        >
+          {rooms.map((room) => {
+            const isActive = room.id === activeRoom.id
+            return (
+              <button
+                key={room.id}
+                type="button"
+                onClick={() => onRoomChange(room.id)}
+                aria-pressed={isActive}
+                className={`inline-flex min-h-[44px] cursor-pointer items-center rounded-full border px-4 py-2 font-sans text-sm font-medium transition-colors ${
+                  isActive
+                    ? 'border-[#1D1B18] bg-[#1D1B18] text-[#FAF7F2]'
+                    : 'border-[#DED5C6] bg-[#FAF7F2] text-[#1D1B18]'
+                }`}
+              >
+                {room.label}
+              </button>
+            )
+          })}
+        </nav>
+      </div>
+
+      {/* Bottom Floating Room Switcher — Desktop/Tablet (>=768px) */}
+      <div className="pointer-events-none relative z-10 hidden flex-col items-center gap-3 p-5 sm:p-8 md:flex">
         <nav
           aria-label="Residence Room Switcher"
           className="pointer-events-auto glass-ivory flex flex-wrap items-center justify-center gap-1.5 rounded-full border hairline-champagne p-1.5 shadow-[0_12px_32px_rgba(29,28,26,0.08)]"

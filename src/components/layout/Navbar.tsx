@@ -97,7 +97,7 @@ export function Navbar({ isDarkStage = false }: NavbarProps) {
             href="#residences"
             onClick={(e) => handleNavClick(e, '#residences')}
             style={{ borderColor: 'var(--nav-border)' }}
-            className="hidden items-center justify-center border px-5 py-2.5 text-[0.7rem] font-medium tracking-[0.18em] text-[var(--nav-text)] uppercase transition-all duration-300 hover:border-[var(--nav-accent)] hover:bg-[var(--nav-accent)] hover:text-charcoal-900 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--nav-accent)] sm:inline-flex"
+            className="hidden items-center justify-center border px-5 py-2.5 text-[0.7rem] font-medium tracking-[0.18em] text-[var(--nav-text)] uppercase transition-all duration-300 hover:border-[var(--nav-accent)] hover:bg-[var(--nav-accent)] hover:text-charcoal-900 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--nav-accent)] md:inline-flex"
           >
             {SITE_CONFIG.cta.primary}
           </a>
@@ -109,28 +109,51 @@ export function Navbar({ isDarkStage = false }: NavbarProps) {
             aria-controls="mobile-nav-drawer"
             aria-label={mobileOpen ? 'Close navigation menu' : 'Open navigation menu'}
             style={{ borderColor: 'var(--nav-border)' }}
-            className="inline-flex h-10 w-10 items-center justify-center border text-[var(--nav-text)] transition-colors hover:border-[var(--nav-accent)] lg:hidden"
+            className="inline-flex h-11 w-11 items-center justify-center border text-[var(--nav-text)] transition-colors hover:border-[var(--nav-accent)] lg:hidden"
           >
-            {mobileOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
+            {mobileOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
           </button>
         </div>
       </nav>
 
-      {/* Mobile Drawer */}
+      {/* Mobile Full-Screen Menu (< 768px) & Tablet Drawer (768px-1023px) */}
       {mobileOpen && (
         <div
           id="mobile-nav-drawer"
           style={{ backgroundColor: 'var(--nav-glass)', borderColor: 'var(--nav-border)' }}
-          className="border-t backdrop-blur-md lg:hidden"
+          className="fixed inset-0 z-50 flex flex-col justify-between bg-[#FAF7F2] px-6 py-6 md:static md:inset-auto md:border-t md:backdrop-blur-md lg:hidden"
         >
-          <div className="container-editorial flex flex-col gap-5 py-8">
-            <ul className="flex flex-col gap-4">
+          <div className="flex items-center justify-between md:hidden">
+            <a
+              href="#home"
+              onClick={(e) => handleNavClick(e, '#home')}
+              className="flex flex-col leading-none"
+            >
+              <span className="font-display text-2xl font-medium tracking-[0.22em] text-[#1D1B18]">
+                {SITE_CONFIG.brand.name}
+              </span>
+              <span className="mt-1 text-[0.58rem] font-medium tracking-[0.42em] text-[#A58B62]">
+                {SITE_CONFIG.brand.subtitle}
+              </span>
+            </a>
+            <button
+              type="button"
+              onClick={() => setMobileOpen(false)}
+              aria-label="Close navigation menu"
+              className="inline-flex h-11 w-11 items-center justify-center border border-[#A58B62]/30 text-[#1D1B18]"
+            >
+              <X className="h-5 w-5" />
+            </button>
+          </div>
+
+          <div className="flex flex-1 flex-col justify-center gap-6 py-6 md:container-editorial md:flex-none md:gap-5 md:py-8">
+            <ul className="flex flex-col gap-3 md:gap-4">
               {SITE_CONFIG.navItems.map((item) => (
                 <li key={item.href}>
                   <a
                     href={item.href}
                     onClick={(e) => handleNavClick(e, item.href)}
-                    className="block py-1.5 font-display text-2xl font-normal tracking-wide text-[var(--nav-text)] transition-colors hover:text-[var(--nav-accent)]"
+                    className="flex min-h-[44px] items-center font-display text-3xl font-normal tracking-wide text-[#1D1B18] transition-colors hover:text-[#A58B62] md:text-2xl md:text-[var(--nav-text)] md:hover:text-[var(--nav-accent)]"
                   >
                     {item.label}
                   </a>
@@ -141,7 +164,7 @@ export function Navbar({ isDarkStage = false }: NavbarProps) {
               href="#residences"
               onClick={(e) => handleNavClick(e, '#residences')}
               style={{ borderColor: 'var(--nav-border)' }}
-              className="mt-2 inline-flex w-full items-center justify-center border px-6 py-3.5 text-xs font-medium tracking-[0.2em] text-[var(--nav-text)] uppercase transition-colors hover:bg-[var(--nav-accent)] hover:text-charcoal-900"
+              className="mt-2 inline-flex min-h-[48px] w-full items-center justify-center bg-[#1D1B18] px-6 py-3.5 text-sm font-medium tracking-[0.16em] text-[#FAF7F2] uppercase transition-colors md:border md:bg-transparent md:text-xs md:tracking-[0.2em] md:text-[var(--nav-text)] md:hover:bg-[var(--nav-accent)] md:hover:text-charcoal-900"
             >
               {SITE_CONFIG.cta.primary}
             </a>

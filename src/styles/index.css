@@ -40,6 +40,12 @@
     background-color: var(--color-ivory-100);
   }
 
+  @media (max-width: 767px) {
+    body {
+      font-size: 15px;
+    }
+  }
+
   ::selection {
     background-color: rgba(184, 155, 106, 0.24);
     color: var(--color-charcoal-900);

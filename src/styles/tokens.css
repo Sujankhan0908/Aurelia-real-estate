@@ -52,3 +52,10 @@
   --nav-border: rgba(244, 234, 216, 0.24);
   --nav-glass: rgba(17, 16, 15, 0.45);
 }
+
+@media (max-width: 767px) {
+  :root {
+    --container-px: 24px;
+    --section-py: 3rem;
+  }
+}

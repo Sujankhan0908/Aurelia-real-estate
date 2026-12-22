@@ -55,7 +55,7 @@ export function EnquirySection() {
 
           {/* Right Consultation Form */}
           <div className="lg:col-span-7" data-reveal>
-            <div className="border hairline-champagne bg-ivory-50/90 p-8 sm:p-11">
+            <div className="border hairline-champagne bg-ivory-50/90 p-6 md:p-8 sm:p-11">
               {submitted ? (
                 <div className="flex flex-col items-start py-8">
                   <CheckCircle2 className="h-8 w-8 text-champagne-600" />
@@ -80,14 +80,14 @@ export function EnquirySection() {
                   </button>
                 </div>
               ) : (
-                <form onSubmit={handleSubmit} className="space-y-6">
-                  <div className="grid gap-6 sm:grid-cols-2">
+                <form onSubmit={handleSubmit} className="space-y-5 md:space-y-6">
+                  <div className="grid gap-5 md:grid-cols-2 md:gap-6">
                     <div>
                       <label
                         htmlFor="enquiry-name"
-                        className="block text-[0.68rem] font-medium tracking-[0.2em] text-taupe-600 uppercase"
+                        className="block text-[0.875rem] font-medium text-charcoal-700 md:text-[0.68rem] md:tracking-[0.2em] md:text-taupe-600 md:uppercase"
                       >
-                        Full Name
+                        Full name
                       </label>
                       <input
                         id="enquiry-name"
@@ -96,16 +96,16 @@ export function EnquirySection() {
                         value={name}
                         onChange={(e) => setName(e.target.value)}
                         placeholder="Your name"
-                        className="mt-2 w-full border-b hairline-champagne bg-transparent py-2.5 text-sm text-charcoal-900 placeholder:text-taupe-400 focus:border-champagne-600 focus:outline-none"
+                        className="mt-2 min-h-[44px] w-full border hairline-champagne bg-ivory-50 px-3.5 py-2.5 text-[15px] text-charcoal-900 placeholder:text-taupe-400 focus:border-champagne-600 focus:outline-none md:min-h-0 md:border-0 md:border-b md:bg-transparent md:px-0 md:text-sm"
                       />
                     </div>
 
                     <div>
                       <label
                         htmlFor="enquiry-email"
-                        className="block text-[0.68rem] font-medium tracking-[0.2em] text-taupe-600 uppercase"
+                        className="block text-[0.875rem] font-medium text-charcoal-700 md:text-[0.68rem] md:tracking-[0.2em] md:text-taupe-600 md:uppercase"
                       >
-                        Email Address
+                        Email address
                       </label>
                       <input
                         id="enquiry-email"
@@ -114,7 +114,7 @@ export function EnquirySection() {
                         value={email}
                         onChange={(e) => setEmail(e.target.value)}
                         placeholder="name@domain.com"
-                        className="mt-2 w-full border-b hairline-champagne bg-transparent py-2.5 text-sm text-charcoal-900 placeholder:text-taupe-400 focus:border-champagne-600 focus:outline-none"
+                        className="mt-2 min-h-[44px] w-full border hairline-champagne bg-ivory-50 px-3.5 py-2.5 text-[15px] text-charcoal-900 placeholder:text-taupe-400 focus:border-champagne-600 focus:outline-none md:min-h-0 md:border-0 md:border-b md:bg-transparent md:px-0 md:text-sm"
                       />
                     </div>
                   </div>
@@ -122,15 +122,15 @@ export function EnquirySection() {
                   <div>
                     <label
                       htmlFor="enquiry-interest"
-                      className="block text-[0.68rem] font-medium tracking-[0.2em] text-taupe-600 uppercase"
+                      className="block text-[0.875rem] font-medium text-charcoal-700 md:text-[0.68rem] md:tracking-[0.2em] md:text-taupe-600 md:uppercase"
                     >
-                      Area of Interest
+                      Area of interest
                     </label>
                     <select
                       id="enquiry-interest"
                       value={interest}
                       onChange={(e) => setInterest(e.target.value)}
-                      className="mt-2 w-full border-b hairline-champagne bg-transparent py-2.5 text-sm text-charcoal-900 focus:border-champagne-600 focus:outline-none"
+                      className="mt-2 min-h-[44px] w-full border hairline-champagne bg-ivory-50 px-3.5 py-2.5 text-[15px] text-charcoal-900 focus:border-champagne-600 focus:outline-none md:min-h-0 md:border-0 md:border-b md:bg-transparent md:px-0 md:text-sm"
                     >
                       <option value="Private Residence">Private Residence</option>
                       <option value="Sky Pavilion / Penthouse">Sky Pavilion / Penthouse</option>
@@ -143,9 +143,9 @@ export function EnquirySection() {
                   <div>
                     <label
                       htmlFor="enquiry-notes"
-                      className="block text-[0.68rem] font-medium tracking-[0.2em] text-taupe-600 uppercase"
+                      className="block text-[0.875rem] font-medium text-charcoal-700 md:text-[0.68rem] md:tracking-[0.2em] md:text-taupe-600 md:uppercase"
                     >
-                      Notes (Optional)
+                      Notes (optional)
                     </label>
                     <textarea
                       id="enquiry-notes"
@@ -153,16 +153,16 @@ export function EnquirySection() {
                       value={notes}
                       onChange={(e) => setNotes(e.target.value)}
                       placeholder="Preferred consultation timing or questions"
-                      className="mt-2 w-full resize-none border-b hairline-champagne bg-transparent py-2.5 text-sm text-charcoal-900 placeholder:text-taupe-400 focus:border-champagne-600 focus:outline-none"
+                      className="mt-2 w-full resize-none border hairline-champagne bg-ivory-50 px-3.5 py-2.5 text-[15px] text-charcoal-900 placeholder:text-taupe-400 focus:border-champagne-600 focus:outline-none md:border-0 md:border-b md:bg-transparent md:px-0 md:text-sm"
                     />
                   </div>
 
                   <button
                     type="submit"
-                    className="group inline-flex w-full items-center justify-between bg-charcoal-900 px-7 py-4 text-[0.72rem] font-medium tracking-[0.2em] text-ivory-50 uppercase transition-all duration-300 hover:bg-champagne-600 sm:w-auto sm:min-w-[280px]"
+                    className="group inline-flex min-h-[48px] w-full items-center justify-center bg-[#1D1B18] px-7 py-3.5 text-[15px] font-medium text-[#FAF7F2] transition-all duration-300 hover:bg-champagne-600 md:w-auto md:min-w-[280px] md:justify-between md:bg-charcoal-900 md:py-4 md:text-[0.72rem] md:tracking-[0.2em] md:uppercase"
                   >
                     <span>{SITE_CONFIG.cta.consultation}</span>
-                    <ArrowUpRight className="h-4 w-4 transition-transform duration-300 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+                    <ArrowUpRight className="hidden h-4 w-4 transition-transform duration-300 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 md:inline-block" />
                   </button>
                 </form>
               )}

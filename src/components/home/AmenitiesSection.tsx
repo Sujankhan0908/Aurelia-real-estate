@@ -36,7 +36,7 @@ export function AmenitiesSection() {
               Spaces Dedicated to Calm &amp; Ritual
             </h2>
           </div>
-          <p className="max-w-sm text-xs leading-relaxed text-taupe-600">
+          <p className="max-w-sm text-[15px] leading-relaxed text-taupe-600 md:text-xs">
             Every shared sanctuary extends the quiet materiality of the residences—honed stone,
             filtered daylight, and discreet concierge hospitality.
           </p>
@@ -57,8 +57,8 @@ export function AmenitiesSection() {
                 />
               </div>
               <div className="border-t hairline-champagne bg-ivory-50/95 px-6 py-4 lg:absolute lg:inset-x-6 lg:bottom-6 lg:border">
-                <p className="text-[0.65rem] font-medium tracking-[0.22em] text-champagne-600 uppercase">
-                  Design Concept — Not a Confirmed Facility
+                <p className="text-[0.8125rem] font-medium tracking-[0.04em] text-[#A58B62] md:text-[0.65rem] md:tracking-[0.22em] md:text-champagne-600 md:uppercase">
+                  Design concept, not a confirmed facility
                 </p>
                 <p className="mt-1 font-display text-xl text-charcoal-900">
                   Travertine Colonnade &amp; Natural Skylight Study
@@ -85,7 +85,9 @@ export function AmenitiesSection() {
                   <h3 className="font-display text-2xl font-normal text-charcoal-900">
                     {item.title}
                   </h3>
-                  <p className="mt-2 text-xs leading-relaxed text-taupe-500">{item.note}</p>
+                  <p className="mt-2 text-[15px] leading-relaxed text-taupe-600 md:text-xs md:text-taupe-500">
+                    {item.note}
+                  </p>
                 </div>
               </article>
             ))}

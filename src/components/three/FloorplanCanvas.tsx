@@ -2,13 +2,17 @@ import { Environment, Lightformer, OrbitControls, useGLTF } from '@react-three/d
 import { Canvas } from '@react-three/fiber'
 import { Suspense, useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
-import { registerWebGLRenderer, THREE_CONFIG, type QualityTier } from '../../config/three'
+import { registerWebGLRenderer, THREE_CONFIG, type QualityTier, type RoomId } from '../../config/three'
+import { FloorModel } from '../stage/FloorModel'
 import { ThreeErrorBoundary } from './SceneLoader'
 
 interface FloorplanCanvasProps {
   modelUrl: string
   qualityTier: QualityTier
   prefersReducedMotion: boolean
+  isMobile?: boolean
+  pinsVisible?: boolean
+  onSelectRoom?: (roomId: RoomId) => void
 }
 
 function FloorplanModel({ modelUrl, shadows }: { modelUrl: string; shadows: boolean }) {
@@ -46,6 +50,9 @@ export default function FloorplanCanvas({
   modelUrl,
   qualityTier,
   prefersReducedMotion,
+  isMobile = false,
+  pinsVisible = false,
+  onSelectRoom,
 }: FloorplanCanvasProps) {
   const quality = THREE_CONFIG.quality[qualityTier]
   const glRef = useRef<THREE.WebGLRenderer | null>(null)
@@ -100,7 +107,18 @@ export default function FloorplanCanvas({
 
       <ThreeErrorBoundary fallback={null}>
         <Suspense fallback={null}>
-          <FloorplanModel modelUrl={modelUrl} shadows={quality.shadows} />
+          {onSelectRoom ? (
+            <FloorModel
+              modelUrl={modelUrl}
+              shadows={quality.shadows}
+              pinsVisible={pinsVisible}
+              isMobile={isMobile}
+              prefersReducedMotion={prefersReducedMotion}
+              onSelectRoom={onSelectRoom}
+            />
+          ) : (
+            <FloorplanModel modelUrl={modelUrl} shadows={quality.shadows} />
+          )}
         </Suspense>
       </ThreeErrorBoundary>
 
