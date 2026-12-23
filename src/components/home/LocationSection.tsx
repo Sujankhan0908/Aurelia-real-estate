@@ -6,13 +6,16 @@ export function LocationSection() {
     <section
       id="location"
       aria-labelledby="location-heading"
-      className="section-spacing border-t hairline-champagne bg-ivory-100"
+      className="section-spacing relative z-10 border-t hairline-champagne bg-transparent md:z-auto md:bg-ivory-100"
     >
       <div className="container-editorial">
-        <div className="grid items-center gap-12 lg:grid-cols-12 lg:gap-16">
+        <div className="grid items-center gap-8 md:gap-12 lg:grid-cols-12 lg:gap-16">
           {/* Editorial Copy */}
           <div className="lg:col-span-5" data-reveal>
-            <p className="eyebrow mb-4">05 — Location Preview</p>
+            <p className="eyebrow mb-3 md:mb-4">
+              <span className="md:hidden">Location</span>
+              <span className="hidden md:inline">05 — Location Preview</span>
+            </p>
             <h2
               id="location-heading"
               className="font-display text-4xl leading-[1.08] font-light text-charcoal-900 sm:text-5xl"
@@ -20,13 +23,32 @@ export function LocationSection() {
               Positioned for Horizon, Culture &amp; Calm
             </h2>
 
-            <p className="mt-6 text-base leading-relaxed font-light text-taupe-600">
+            <p className="mt-5 hidden text-base leading-relaxed font-light text-taupe-600 md:mt-6 md:block">
               The final site selection, district context, and surrounding landmarks for AURELIA
               RESIDENCES are currently forthcoming. This preview is reserved for verified site
               coordinates and neighborhood studies upon formal announcement.
             </p>
 
-            <div className="mt-8 space-y-4 border-t hairline-champagne pt-6">
+            {/* Mobile Card + Register Interest CTA */}
+            <div className="mt-8 space-y-4 md:hidden">
+              <div className="rounded-xl border hairline-champagne bg-[#FAF7F2]/92 p-5">
+                <p className="font-display text-2xl font-normal text-charcoal-900">
+                  Orientation &amp; Views
+                </p>
+                <p className="mt-2 text-[15px] leading-relaxed text-[#4A453D]">
+                  Conceptual site plan — interactive neighborhood mapping will be introduced with
+                  final site coordinates.
+                </p>
+              </div>
+              <a
+                href="#contact"
+                className="inline-flex min-h-[48px] w-full items-center justify-center bg-[#1D1B18] px-6 py-3.5 text-[15px] font-medium text-[#FAF7F2]"
+              >
+                Register interest
+              </a>
+            </div>
+
+            <div className="mt-8 hidden space-y-4 border-t hairline-champagne pt-6 md:block">
               <div className="flex items-start gap-3">
                 <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-champagne-600" />
                 <div>
@@ -53,8 +75,8 @@ export function LocationSection() {
             </div>
           </div>
 
-          {/* Architectural Placeholder Map */}
-          <div className="lg:col-span-7" data-reveal>
+          {/* Architectural Placeholder Map (hidden on mobile <768px) */}
+          <div className="hidden md:block lg:col-span-7" data-reveal>
             <div className="relative overflow-hidden border hairline-champagne bg-ivory-200/70">
               <div className="relative aspect-[16/10] w-full">
                 <svg

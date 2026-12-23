@@ -77,7 +77,9 @@ export function HomePage() {
       <Navbar isDarkStage={isDarkStage} />
       <main>
         <ScrollFilm onDarkStageChange={setIsDarkStage} />
-        <IntroductionSection />
+        <div className="hidden md:block">
+          <IntroductionSection />
+        </div>
         <ArchitectureSection />
         <AmenitiesSection />
         <LocationSection />

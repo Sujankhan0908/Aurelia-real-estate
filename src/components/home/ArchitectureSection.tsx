@@ -44,11 +44,14 @@ export function ArchitectureSection() {
     <section
       id="architecture"
       aria-labelledby="architecture-heading"
-      className="section-spacing border-t hairline-champagne bg-ivory-200/45"
+      className="section-spacing relative z-10 border-t hairline-champagne bg-transparent md:z-auto md:bg-ivory-200/45"
     >
       <div className="container-editorial">
-        <div className="mb-14 max-w-2xl" data-reveal>
-          <p className="eyebrow mb-4">02 — Architectural Vision</p>
+        <div className="mb-10 max-w-2xl md:mb-14" data-reveal>
+          <p className="eyebrow mb-3 md:mb-4">
+            <span className="md:hidden">Architectural Vision</span>
+            <span className="hidden md:inline">02 — Architectural Vision</span>
+          </p>
           <h2
             id="architecture-heading"
             className="font-display text-4xl leading-[1.08] font-light text-charcoal-900 sm:text-5xl"
@@ -58,8 +61,8 @@ export function ArchitectureSection() {
         </div>
 
         <div className="grid gap-12 lg:grid-cols-12 lg:items-start lg:gap-16">
-          {/* Sticky Architectural Detail Image */}
-          <div className="lg:sticky lg:top-28 lg:col-span-5" data-reveal>
+          {/* Sticky Architectural Detail Image (hidden on mobile <768px) */}
+          <div className="hidden md:block lg:sticky lg:top-28 lg:col-span-5" data-reveal>
             <div className="overflow-hidden border hairline-champagne bg-ivory-100">
               <div className="aspect-[4/5] w-full overflow-hidden">
                 <img
@@ -82,23 +85,25 @@ export function ArchitectureSection() {
             </div>
           </div>
 
-          {/* Editorial Numbered Index (Non-card layout) */}
+          {/* Editorial Numbered Index (2 cards on mobile, 6-row editorial index on desktop) */}
           <div className="lg:col-span-7">
-            <div className="divide-y hairline-champagne border-y hairline-champagne">
-              {ARCHITECTURAL_PILLARS.map((pillar) => (
+            <div className="flex flex-col gap-4 md:block md:gap-0 md:divide-y md:hairline-champagne md:border-y md:hairline-champagne">
+              {ARCHITECTURAL_PILLARS.map((pillar, idx) => (
                 <article
                   key={pillar.index}
                   data-reveal
-                  className="group grid gap-3 py-7 transition-colors duration-300 hover:bg-ivory-50/60 sm:grid-cols-12 sm:items-baseline sm:px-4"
+                  className={`group grid gap-2 rounded-xl border hairline-champagne bg-[#FAF7F2]/92 p-5 transition-colors duration-300 md:rounded-none md:border-0 md:bg-transparent md:p-0 md:py-7 md:hover:bg-ivory-50/60 sm:grid-cols-12 sm:items-baseline sm:px-4 ${
+                    idx >= 4 ? '' : 'hidden md:grid'
+                  }`}
                 >
-                  <span className="font-display text-xl text-champagne-600 sm:col-span-2">
+                  <span className="hidden font-display text-xl text-champagne-600 md:block sm:col-span-2">
                     {pillar.index}
                   </span>
                   <div className="sm:col-span-10">
                     <h3 className="font-display text-2xl font-normal text-charcoal-900 transition-colors group-hover:text-champagne-600">
                       {pillar.title}
                     </h3>
-                    <p className="mt-2 text-sm leading-relaxed font-light text-taupe-600">
+                    <p className="mt-2 text-[15px] leading-relaxed font-normal text-[#4A453D] md:text-sm md:font-light md:text-taupe-600">
                       {pillar.description}
                     </p>
                   </div>

@@ -19,26 +19,26 @@ export function EnquirySection() {
     <section
       id="contact"
       aria-labelledby="enquiry-heading"
-      className="section-spacing border-t hairline-champagne bg-ivory-200/55"
+      className="section-spacing relative z-10 border-t hairline-champagne bg-transparent md:z-auto md:bg-ivory-200/55"
     >
       <div className="container-editorial">
-        <div className="grid gap-12 lg:grid-cols-12 lg:gap-16">
+        <div className="grid gap-8 md:gap-12 lg:grid-cols-12 lg:gap-16">
           {/* Left Editorial Invitation */}
           <div className="lg:col-span-5" data-reveal>
-            <p className="eyebrow mb-4">06 — Private Office</p>
+            <p className="eyebrow mb-3 hidden md:mb-4 md:block">06 — Private Office</p>
             <h2
               id="enquiry-heading"
               className="font-display text-4xl leading-[1.08] font-light text-charcoal-900 sm:text-5xl"
             >
               {SITE_CONFIG.cta.consultation}
             </h2>
-            <p className="mt-5 text-base leading-relaxed font-light text-taupe-600">
+            <p className="mt-5 hidden text-base leading-relaxed font-light text-taupe-600 md:block">
               Register your interest to receive the architectural monograph and private release
               invitations as floorplans and residence details are unveiled.
             </p>
 
-            {/* Contact Details Placeholder */}
-            <div className="mt-10 space-y-5 border-t hairline-champagne pt-7">
+            {/* Contact Details Placeholder (hidden on mobile <768px) */}
+            <div className="mt-10 hidden space-y-5 border-t hairline-champagne pt-7 md:block">
               <div className="flex items-center gap-3.5 text-sm text-charcoal-700">
                 <Phone className="h-4 w-4 text-champagne-600" />
                 <span>{SITE_CONFIG.placeholders.phone}</span>
@@ -55,7 +55,7 @@ export function EnquirySection() {
 
           {/* Right Consultation Form */}
           <div className="lg:col-span-7" data-reveal>
-            <div className="border hairline-champagne bg-ivory-50/90 p-6 md:p-8 sm:p-11">
+            <div className="border hairline-champagne bg-ivory-50/92 p-6 md:p-8 sm:p-11">
               {submitted ? (
                 <div className="flex flex-col items-start py-8">
                   <CheckCircle2 className="h-8 w-8 text-champagne-600" />

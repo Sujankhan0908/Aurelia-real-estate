@@ -147,13 +147,13 @@ export function Navbar({ isDarkStage = false }: NavbarProps) {
           </div>
 
           <div className="flex flex-1 flex-col justify-center gap-6 py-6 md:container-editorial md:flex-none md:gap-5 md:py-8">
-            <ul className="flex flex-col gap-3 md:gap-4">
+            <ul className="flex flex-col divide-y divide-[#DED5C6] border-y border-[#DED5C6] md:divide-y-0 md:border-0 md:gap-4">
               {SITE_CONFIG.navItems.map((item) => (
                 <li key={item.href}>
                   <a
                     href={item.href}
                     onClick={(e) => handleNavClick(e, item.href)}
-                    className="flex min-h-[44px] items-center font-display text-3xl font-normal tracking-wide text-[#1D1B18] transition-colors hover:text-[#A58B62] md:text-2xl md:text-[var(--nav-text)] md:hover:text-[var(--nav-accent)]"
+                    className="flex min-h-[52px] items-center font-display text-3xl font-normal tracking-wide text-[#1D1B18] transition-colors hover:text-[#A58B62] md:min-h-[44px] md:text-2xl md:text-[var(--nav-text)] md:hover:text-[var(--nav-accent)]"
                   >
                     {item.label}
                   </a>
@@ -161,10 +161,17 @@ export function Navbar({ isDarkStage = false }: NavbarProps) {
               ))}
             </ul>
             <a
+              href="#contact"
+              onClick={(e) => handleNavClick(e, '#contact')}
+              className="mt-2 inline-flex min-h-[48px] w-full items-center justify-center bg-[#1D1B18] px-6 py-3.5 text-sm font-medium text-[#FAF7F2] transition-colors md:hidden"
+            >
+              {SITE_CONFIG.cta.consultation}
+            </a>
+            <a
               href="#residences"
               onClick={(e) => handleNavClick(e, '#residences')}
               style={{ borderColor: 'var(--nav-border)' }}
-              className="mt-2 inline-flex min-h-[48px] w-full items-center justify-center bg-[#1D1B18] px-6 py-3.5 text-sm font-medium tracking-[0.16em] text-[#FAF7F2] uppercase transition-colors md:border md:bg-transparent md:text-xs md:tracking-[0.2em] md:text-[var(--nav-text)] md:hover:bg-[var(--nav-accent)] md:hover:text-charcoal-900"
+              className="mt-2 hidden min-h-[48px] w-full items-center justify-center border bg-transparent px-6 py-3.5 text-xs font-medium tracking-[0.2em] text-[var(--nav-text)] uppercase transition-colors hover:bg-[var(--nav-accent)] hover:text-charcoal-900 md:inline-flex"
             >
               {SITE_CONFIG.cta.primary}
             </a>

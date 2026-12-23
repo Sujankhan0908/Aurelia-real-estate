@@ -1,4 +1,4 @@
-import { ArrowLeft, ChevronLeft, ChevronRight, Compass, X } from 'lucide-react'
+import { ArrowDown, ArrowLeft, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Compass, X } from 'lucide-react'
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { THREE_CONFIG, type PanoramaRoom, type RoomId } from '../../config/three'
 import { useDeviceCapability } from '../../hooks/useDeviceCapability'
@@ -32,6 +32,8 @@ export function PanoramaViewer({
 }: PanoramaViewerProps) {
   const { qualityTier, prefersReducedMotion } = useDeviceCapability()
   const [entered, setEntered] = useState(prefersReducedMotion)
+  const [panelHidden, setPanelHidden] = useState(false)
+  const [lookDown, setLookDown] = useState(false)
 
   const activeIndex = Math.max(
     0,
@@ -91,6 +93,7 @@ export function PanoramaViewer({
               fallbackImageUrl={fallbackImageUrl}
               qualityTier={qualityTier}
               prefersReducedMotion={prefersReducedMotion}
+              lookDown={lookDown}
               hotspots={THREE_CONFIG.panoramaHotspots[activeRoom.id]}
               onNavigateRoom={onRoomChange}
             />
@@ -99,7 +102,7 @@ export function PanoramaViewer({
       </div>
 
       {/* Top Floating HUD — Mobile (<768px) */}
-      <div className="pointer-events-none relative z-10 flex items-center justify-between p-6 md:hidden">
+      <div className="pointer-events-none relative z-10 flex items-center justify-between gap-2 p-5 md:hidden">
         <button
           type="button"
           onClick={onClose}
@@ -109,14 +112,30 @@ export function PanoramaViewer({
           <span>Floorplan</span>
         </button>
 
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label="Close 360° tour"
-          className="pointer-events-auto flex h-11 w-11 cursor-pointer items-center justify-center rounded-full bg-[#FAF7F2]/95 text-[#1D1B18] shadow-[0_6px_20px_rgba(29,27,24,0.16)]"
-        >
-          <X className="h-5 w-5" />
-        </button>
+        <div className="pointer-events-auto flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setLookDown((v) => !v)}
+            aria-pressed={lookDown}
+            className={`inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-full px-3.5 py-2 font-sans text-sm font-medium shadow-[0_6px_20px_rgba(29,27,24,0.16)] transition-colors ${
+              lookDown
+                ? 'bg-[#1D1B18] text-[#FAF7F2]'
+                : 'bg-[#FAF7F2]/95 text-[#1D1B18]'
+            }`}
+          >
+            <ArrowDown className={`h-4 w-4 transition-transform ${lookDown ? 'rotate-180 text-[#C9AF82]' : 'text-[#A58B62]'}`} />
+            <span>Look down</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close 360° tour"
+            className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-full bg-[#FAF7F2]/95 text-[#1D1B18] shadow-[0_6px_20px_rgba(29,27,24,0.16)]"
+          >
+            <X className="h-5 w-5" />
+          </button>
+        </div>
       </div>
 
       {/* Top Floating HUD — Desktop/Tablet (>=768px) */}
@@ -155,39 +174,63 @@ export function PanoramaViewer({
         </div>
       </div>
 
-      {/* Bottom Compact Sheet — Mobile (<768px) */}
-      <div className="pointer-events-auto relative z-10 rounded-t-2xl bg-[#FAF7F2] px-6 pt-5 pb-6 shadow-[0_-10px_30px_rgba(29,27,24,0.14)] md:hidden">
-        <p className="font-display text-3xl leading-tight font-light text-[#1D1B18]">
-          {activeRoom.label}
-        </p>
-        <p className="mt-1 text-[15px] leading-snug text-[#6E655A]">
-          {activeRoom.subtitle}. Swipe to look around.
-        </p>
+      {/* Bottom Compact Sheet / Show Rooms Pill — Mobile (<768px) */}
+      {panelHidden ? (
+        <div className="pointer-events-none relative z-10 flex justify-center pb-6 md:hidden">
+          <button
+            type="button"
+            onClick={() => setPanelHidden(false)}
+            className="pointer-events-auto inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-full bg-[#FAF7F2]/95 px-5 py-2.5 font-sans text-sm font-medium text-[#1D1B18] shadow-[0_8px_24px_rgba(29,27,24,0.18)]"
+          >
+            <ChevronUp className="h-4 w-4 text-[#6E655A]" />
+            <span>Show rooms</span>
+          </button>
+        </div>
+      ) : (
+        <div className="pointer-events-auto relative z-10 rounded-t-2xl bg-[#FAF7F2] px-6 pt-3 pb-6 shadow-[0_-10px_30px_rgba(29,27,24,0.14)] md:hidden">
+          <div className="flex justify-center border-b border-[#DED5C6] pb-2.5">
+            <button
+              type="button"
+              onClick={() => setPanelHidden(true)}
+              className="inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 px-3 font-sans text-sm font-medium text-[#3A3733]"
+            >
+              <ChevronDown className="h-4 w-4 text-[#6E655A]" />
+              <span>Hide panel</span>
+            </button>
+          </div>
 
-        <nav
-          aria-label="Residence Room Switcher"
-          className="mt-4 flex flex-wrap items-center gap-2"
-        >
-          {rooms.map((room) => {
-            const isActive = room.id === activeRoom.id
-            return (
-              <button
-                key={room.id}
-                type="button"
-                onClick={() => onRoomChange(room.id)}
-                aria-pressed={isActive}
-                className={`inline-flex min-h-[44px] cursor-pointer items-center rounded-full border px-4 py-2 font-sans text-sm font-medium transition-colors ${
-                  isActive
-                    ? 'border-[#1D1B18] bg-[#1D1B18] text-[#FAF7F2]'
-                    : 'border-[#DED5C6] bg-[#FAF7F2] text-[#1D1B18]'
-                }`}
-              >
-                {room.label}
-              </button>
-            )
-          })}
-        </nav>
-      </div>
+          <p className="mt-3 font-display text-3xl leading-tight font-light text-[#1D1B18]">
+            {activeRoom.label}
+          </p>
+          <p className="mt-1 text-[15px] leading-snug text-[#6E655A]">
+            {activeRoom.subtitle}. Swipe to look around.
+          </p>
+
+          <nav
+            aria-label="Residence Room Switcher"
+            className="mt-4 flex flex-wrap items-center gap-2"
+          >
+            {rooms.map((room) => {
+              const isActive = room.id === activeRoom.id
+              return (
+                <button
+                  key={room.id}
+                  type="button"
+                  onClick={() => onRoomChange(room.id)}
+                  aria-pressed={isActive}
+                  className={`inline-flex min-h-[44px] cursor-pointer items-center rounded-full border px-4 py-2 font-sans text-sm font-medium transition-colors ${
+                    isActive
+                      ? 'border-[#1D1B18] bg-[#1D1B18] text-[#FAF7F2]'
+                      : 'border-[#DED5C6] bg-[#FAF7F2] text-[#1D1B18]'
+                  }`}
+                >
+                  {room.label}
+                </button>
+              )
+            })}
+          </nav>
+        </div>
+      )}
 
       {/* Bottom Floating Room Switcher — Desktop/Tablet (>=768px) */}
       <div className="pointer-events-none relative z-10 hidden flex-col items-center gap-3 p-5 sm:p-8 md:flex">

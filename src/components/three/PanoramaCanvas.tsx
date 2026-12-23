@@ -15,6 +15,7 @@ interface PanoramaCanvasProps {
   fallbackImageUrl: string
   qualityTier: QualityTier
   prefersReducedMotion: boolean
+  lookDown?: boolean
   hotspots?: readonly PanoramaHotspot[]
   onNavigateRoom?: (roomId: RoomId) => void
 }
@@ -247,11 +248,67 @@ function FloorHotspotMarker({
   )
 }
 
+function LookDownRig({
+  lookDown,
+  prefersReducedMotion,
+}: {
+  lookDown: boolean
+  prefersReducedMotion: boolean
+}) {
+  const { camera } = useThree()
+  const prevPosRef = useRef<THREE.Vector3 | null>(null)
+  const targetPosRef = useRef<THREE.Vector3 | null>(null)
+  const wasLookDownRef = useRef(false)
+
+  useEffect(() => {
+    if (lookDown && !wasLookDownRef.current) {
+      prevPosRef.current = camera.position.clone()
+      // Preserve current horizontal azimuth while tilting ~45 deg down toward the floor
+      const r = Math.max(camera.position.length(), 0.1)
+      const horiz = new THREE.Vector2(camera.position.x, camera.position.z)
+      const hLen = horiz.length()
+      const nx = hLen > 1e-4 ? horiz.x / hLen : 0
+      const nz = hLen > 1e-4 ? horiz.y / hLen : 1
+      const tilt = Math.PI * 0.26
+      targetPosRef.current = new THREE.Vector3(
+        nx * Math.cos(tilt) * r,
+        Math.sin(tilt) * r,
+        nz * Math.cos(tilt) * r,
+      )
+    } else if (!lookDown && wasLookDownRef.current) {
+      targetPosRef.current = prevPosRef.current ? prevPosRef.current.clone() : null
+    }
+    wasLookDownRef.current = lookDown
+  }, [lookDown, camera])
+
+  useFrame((_, rawDelta) => {
+    const target = targetPosRef.current
+    if (!target) return
+    if (prefersReducedMotion) {
+      camera.position.copy(target)
+      camera.lookAt(0, 0, 0)
+      targetPosRef.current = null
+      return
+    }
+    const dt = Math.min(Math.max(rawDelta, 0), 0.05)
+    camera.position.lerp(target, Math.min(1, dt * 8))
+    camera.lookAt(0, 0, 0)
+    if (camera.position.distanceTo(target) < 0.001) {
+      camera.position.copy(target)
+      camera.lookAt(0, 0, 0)
+      targetPosRef.current = null
+    }
+  })
+
+  return null
+}
+
 export default function PanoramaCanvas({
   imageUrl,
   fallbackImageUrl,
   qualityTier,
   prefersReducedMotion,
+  lookDown = false,
   hotspots = [],
   onNavigateRoom,
 }: PanoramaCanvasProps) {
@@ -315,6 +372,8 @@ export default function PanoramaCanvas({
           onCompleteStep={onNavigateRoom}
         />
       )}
+
+      <LookDownRig lookDown={lookDown} prefersReducedMotion={prefersReducedMotion} />
 
       <OrbitControls
         enableZoom

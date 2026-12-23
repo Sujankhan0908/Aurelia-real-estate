@@ -23,12 +23,15 @@ export function AmenitiesSection() {
     <section
       id="amenities"
       aria-labelledby="amenities-heading"
-      className="section-spacing border-t hairline-champagne bg-ivory-200/40"
+      className="section-spacing relative z-10 border-t hairline-champagne bg-transparent md:z-auto md:bg-ivory-200/40"
     >
       <div className="container-editorial">
-        <div className="mb-14 flex flex-col justify-between gap-6 md:flex-row md:items-end" data-reveal>
+        <div className="mb-8 flex flex-col justify-between gap-6 md:mb-14 md:flex-row md:items-end" data-reveal>
           <div className="max-w-xl">
-            <p className="eyebrow mb-4">04 — Amenities Preview</p>
+            <p className="eyebrow mb-3 md:mb-4">
+              <span className="md:hidden">Amenities Preview</span>
+              <span className="hidden md:inline">04 — Amenities Preview</span>
+            </p>
             <h2
               id="amenities-heading"
               className="font-display text-4xl leading-[1.08] font-light text-charcoal-900 sm:text-5xl"
@@ -36,7 +39,7 @@ export function AmenitiesSection() {
               Spaces Dedicated to Calm &amp; Ritual
             </h2>
           </div>
-          <p className="max-w-sm text-[15px] leading-relaxed text-taupe-600 md:text-xs">
+          <p className="hidden max-w-sm text-xs leading-relaxed text-taupe-600 md:block">
             Every shared sanctuary extends the quiet materiality of the residences—honed stone,
             filtered daylight, and discreet concierge hospitality.
           </p>
@@ -67,25 +70,27 @@ export function AmenitiesSection() {
             </div>
           </div>
 
-          {/* Staggered Editorial Pillars */}
-          <div className="flex flex-col justify-between gap-6 lg:col-span-5">
+          {/* Staggered Editorial Pillars (2 cards on mobile, 3 on desktop) */}
+          <div className="flex flex-col justify-between gap-4 md:gap-6 lg:col-span-5">
             {AMENITY_PREVIEWS.map((item, idx) => (
               <article
                 key={item.chapter}
                 data-reveal
-                className="flex flex-1 flex-col justify-between border hairline-champagne bg-ivory-50/85 p-7 transition-colors duration-300 hover:border-champagne-500/70"
+                className={`flex flex-1 flex-col justify-between rounded-xl border hairline-champagne bg-ivory-50/90 p-5 transition-colors duration-300 hover:border-champagne-500/70 md:rounded-none md:bg-ivory-50/85 md:p-7 ${
+                  idx < 2 ? '' : 'hidden md:flex'
+                }`}
               >
-                <div className="flex items-center justify-between">
+                <div className="hidden items-center justify-between md:flex">
                   <span className="text-[0.65rem] font-medium tracking-[0.22em] text-champagne-600 uppercase">
                     {item.chapter}
                   </span>
                   <span className="font-display text-lg text-taupe-400">0{idx + 1}</span>
                 </div>
-                <div className="mt-5">
+                <div className="md:mt-5">
                   <h3 className="font-display text-2xl font-normal text-charcoal-900">
                     {item.title}
                   </h3>
-                  <p className="mt-2 text-[15px] leading-relaxed text-taupe-600 md:text-xs md:text-taupe-500">
+                  <p className="mt-2 text-[15px] leading-relaxed text-[#4A453D] md:text-xs md:text-taupe-500">
                     {item.note}
                   </p>
                 </div>
