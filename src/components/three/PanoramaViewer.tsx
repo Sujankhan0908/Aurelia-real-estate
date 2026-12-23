@@ -36,6 +36,11 @@ export function PanoramaViewer({
   const [lookDown, setLookDown] = useState(false)
   const [motionEnabled, setMotionEnabled] = useState(false)
   const [motionNotice, setMotionNotice] = useState<string | null>(null)
+  const [isTouchDevice] = useState<boolean>(
+    () =>
+      typeof window !== 'undefined' &&
+      window.matchMedia('(hover: none) and (pointer: coarse)').matches,
+  )
 
   const handleToggleMotion = useCallback(async () => {
     if (motionEnabled) {
@@ -180,39 +185,67 @@ export function PanoramaViewer({
           </div>
         </div>
 
-        <div className="flex flex-col items-end gap-1.5">
-          <button
-            type="button"
-            onClick={handleToggleMotion}
-            aria-pressed={motionEnabled}
-            className={`pointer-events-auto inline-flex min-h-[40px] cursor-pointer items-center gap-1.5 rounded-full px-3.5 py-1.5 font-sans text-xs font-medium shadow-[0_6px_20px_rgba(29,27,24,0.16)] transition-colors ${
-              motionEnabled
-                ? 'bg-[#1D1B18] text-[#FAF7F2]'
-                : 'bg-[#FAF7F2]/95 text-[#1D1B18]'
-            }`}
-          >
-            <Smartphone className={`h-3.5 w-3.5 ${motionEnabled ? 'text-[#C9AF82]' : 'text-[#A58B62]'}`} />
-            <span>Move phone to look</span>
-          </button>
+        {isTouchDevice && (
+          <div className="flex flex-col items-end gap-1.5">
+            <button
+              type="button"
+              onClick={handleToggleMotion}
+              aria-pressed={motionEnabled}
+              className={`pointer-events-auto inline-flex min-h-[40px] cursor-pointer items-center gap-1.5 rounded-full px-3.5 py-1.5 font-sans text-xs font-medium shadow-[0_6px_20px_rgba(29,27,24,0.16)] transition-colors ${
+                motionEnabled
+                  ? 'bg-[#1D1B18] text-[#FAF7F2]'
+                  : 'bg-[#FAF7F2]/95 text-[#1D1B18]'
+              }`}
+            >
+              <Smartphone className={`h-3.5 w-3.5 ${motionEnabled ? 'text-[#C9AF82]' : 'text-[#A58B62]'}`} />
+              <span>Move device to look</span>
+            </button>
 
-          {motionNotice && (
-            <p className="pointer-events-auto rounded-full bg-[#1D1B18]/90 px-3 py-1 font-sans text-xs text-[#FAF7F2] shadow-md">
-              {motionNotice}
-            </p>
-          )}
-        </div>
+            {motionNotice && (
+              <p className="pointer-events-auto rounded-full bg-[#1D1B18]/90 px-3 py-1 font-sans text-xs text-[#FAF7F2] shadow-md">
+                {motionNotice}
+              </p>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Top Floating HUD — Desktop/Tablet (>=768px) */}
       <div className="pointer-events-none relative z-10 hidden flex-wrap items-start justify-between gap-4 p-5 sm:p-8 md:flex">
-        <button
-          type="button"
-          onClick={onClose}
-          className="pointer-events-auto glass-ivory inline-flex items-center gap-2.5 rounded-full border hairline-champagne px-5 py-2.5 text-[0.7rem] font-medium tracking-[0.18em] text-charcoal-900 uppercase transition-colors hover:border-champagne-500 hover:bg-ivory-50 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-champagne-500"
-        >
-          <ArrowLeft className="h-3.5 w-3.5 text-champagne-600" />
-          <span>Back to Floorplan</span>
-        </button>
+        <div className="pointer-events-auto flex flex-col items-start gap-2">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <button
+              type="button"
+              onClick={onClose}
+              className="glass-ivory inline-flex items-center gap-2.5 rounded-full border hairline-champagne px-5 py-2.5 text-[0.7rem] font-medium tracking-[0.18em] text-charcoal-900 uppercase transition-colors hover:border-champagne-500 hover:bg-ivory-50 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-champagne-500"
+            >
+              <ArrowLeft className="h-3.5 w-3.5 text-champagne-600" />
+              <span>Back to Floorplan</span>
+            </button>
+
+            {isTouchDevice && (
+              <button
+                type="button"
+                onClick={handleToggleMotion}
+                aria-pressed={motionEnabled}
+                className={`inline-flex min-h-[40px] cursor-pointer items-center gap-2 rounded-full border px-4 py-2 text-[0.7rem] font-medium tracking-[0.14em] uppercase transition-colors ${
+                  motionEnabled
+                    ? 'border-[#1D1B18] bg-[#1D1B18] text-[#FAF7F2]'
+                    : 'glass-ivory hairline-champagne text-charcoal-900 hover:border-champagne-500'
+                }`}
+              >
+                <Smartphone className={`h-3.5 w-3.5 ${motionEnabled ? 'text-[#C9AF82]' : 'text-champagne-600'}`} />
+                <span>Move device to look</span>
+              </button>
+            )}
+          </div>
+
+          {isTouchDevice && motionNotice && (
+            <p className="rounded-full bg-[#1D1B18]/90 px-3.5 py-1.5 font-sans text-xs text-[#FAF7F2] shadow-md">
+              {motionNotice}
+            </p>
+          )}
+        </div>
 
         <div className="pointer-events-auto flex items-start gap-2.5">
           <div className="glass-ivory rounded-sm border hairline-champagne px-5 py-3 text-right">
