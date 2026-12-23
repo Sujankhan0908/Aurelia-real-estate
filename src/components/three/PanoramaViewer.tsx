@@ -1,5 +1,5 @@
-import { ArrowDown, ArrowLeft, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Compass, X } from 'lucide-react'
-import { lazy, Suspense, useEffect, useState } from 'react'
+import { ArrowDown, ArrowLeft, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Compass, Smartphone, X } from 'lucide-react'
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
 import { THREE_CONFIG, type PanoramaRoom, type RoomId } from '../../config/three'
 import { useDeviceCapability } from '../../hooks/useDeviceCapability'
 import { ThreeErrorBoundary } from './SceneLoader'
@@ -34,6 +34,45 @@ export function PanoramaViewer({
   const [entered, setEntered] = useState(prefersReducedMotion)
   const [panelHidden, setPanelHidden] = useState(false)
   const [lookDown, setLookDown] = useState(false)
+  const [motionEnabled, setMotionEnabled] = useState(false)
+  const [motionNotice, setMotionNotice] = useState<string | null>(null)
+
+  const handleToggleMotion = useCallback(async () => {
+    if (motionEnabled) {
+      setMotionEnabled(false)
+      setMotionNotice(null)
+      return
+    }
+    setMotionNotice(null)
+
+    if (typeof window === 'undefined' || !('DeviceOrientationEvent' in window)) {
+      setMotionNotice('Motion sensor unavailable — swipe to look around.')
+      return
+    }
+
+    const DOE = window.DeviceOrientationEvent as unknown as {
+      requestPermission?: () => Promise<'granted' | 'denied'>
+    }
+    if (typeof DOE.requestPermission === 'function') {
+      try {
+        const res = await DOE.requestPermission()
+        if (res !== 'granted') {
+          setMotionNotice('Motion permission denied — swipe to look around.')
+          return
+        }
+      } catch {
+        setMotionNotice('Motion permission denied — swipe to look around.')
+        return
+      }
+    }
+
+    setMotionEnabled(true)
+  }, [motionEnabled])
+
+  const handleMotionUnavailable = useCallback(() => {
+    setMotionEnabled(false)
+    setMotionNotice('Motion sensor unavailable — swipe to look around.')
+  }, [])
 
   const activeIndex = Math.max(
     0,
@@ -94,6 +133,8 @@ export function PanoramaViewer({
               qualityTier={qualityTier}
               prefersReducedMotion={prefersReducedMotion}
               lookDown={lookDown}
+              motionEnabled={motionEnabled}
+              onMotionUnavailable={handleMotionUnavailable}
               hotspots={THREE_CONFIG.panoramaHotspots[activeRoom.id]}
               onNavigateRoom={onRoomChange}
             />
@@ -102,39 +143,63 @@ export function PanoramaViewer({
       </div>
 
       {/* Top Floating HUD — Mobile (<768px) */}
-      <div className="pointer-events-none relative z-10 flex items-center justify-between gap-2 p-5 md:hidden">
-        <button
-          type="button"
-          onClick={onClose}
-          className="pointer-events-auto inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-full bg-[#FAF7F2]/95 px-4 py-2 font-sans text-sm font-medium text-[#1D1B18] shadow-[0_6px_20px_rgba(29,27,24,0.16)]"
-        >
-          <ArrowLeft className="h-4 w-4 text-[#A58B62]" />
-          <span>Floorplan</span>
-        </button>
-
-        <div className="pointer-events-auto flex items-center gap-2">
+      <div className="pointer-events-none relative z-10 flex flex-col gap-2 p-5 md:hidden">
+        <div className="flex items-center justify-between gap-2">
           <button
             type="button"
-            onClick={() => setLookDown((v) => !v)}
-            aria-pressed={lookDown}
-            className={`inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-full px-3.5 py-2 font-sans text-sm font-medium shadow-[0_6px_20px_rgba(29,27,24,0.16)] transition-colors ${
-              lookDown
+            onClick={onClose}
+            className="pointer-events-auto inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-full bg-[#FAF7F2]/95 px-4 py-2 font-sans text-sm font-medium text-[#1D1B18] shadow-[0_6px_20px_rgba(29,27,24,0.16)]"
+          >
+            <ArrowLeft className="h-4 w-4 text-[#A58B62]" />
+            <span>Floorplan</span>
+          </button>
+
+          <div className="pointer-events-auto flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setLookDown((v) => !v)}
+              aria-pressed={lookDown}
+              className={`inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-full px-3.5 py-2 font-sans text-sm font-medium shadow-[0_6px_20px_rgba(29,27,24,0.16)] transition-colors ${
+                lookDown
+                  ? 'bg-[#1D1B18] text-[#FAF7F2]'
+                  : 'bg-[#FAF7F2]/95 text-[#1D1B18]'
+              }`}
+            >
+              <ArrowDown className={`h-4 w-4 transition-transform ${lookDown ? 'rotate-180 text-[#C9AF82]' : 'text-[#A58B62]'}`} />
+              <span>Look down</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close 360° tour"
+              className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-full bg-[#FAF7F2]/95 text-[#1D1B18] shadow-[0_6px_20px_rgba(29,27,24,0.16)]"
+            >
+              <X className="h-5 w-5" />
+            </button>
+          </div>
+        </div>
+
+        <div className="flex flex-col items-end gap-1.5">
+          <button
+            type="button"
+            onClick={handleToggleMotion}
+            aria-pressed={motionEnabled}
+            className={`pointer-events-auto inline-flex min-h-[40px] cursor-pointer items-center gap-1.5 rounded-full px-3.5 py-1.5 font-sans text-xs font-medium shadow-[0_6px_20px_rgba(29,27,24,0.16)] transition-colors ${
+              motionEnabled
                 ? 'bg-[#1D1B18] text-[#FAF7F2]'
                 : 'bg-[#FAF7F2]/95 text-[#1D1B18]'
             }`}
           >
-            <ArrowDown className={`h-4 w-4 transition-transform ${lookDown ? 'rotate-180 text-[#C9AF82]' : 'text-[#A58B62]'}`} />
-            <span>Look down</span>
+            <Smartphone className={`h-3.5 w-3.5 ${motionEnabled ? 'text-[#C9AF82]' : 'text-[#A58B62]'}`} />
+            <span>Move phone to look</span>
           </button>
 
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close 360° tour"
-            className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-full bg-[#FAF7F2]/95 text-[#1D1B18] shadow-[0_6px_20px_rgba(29,27,24,0.16)]"
-          >
-            <X className="h-5 w-5" />
-          </button>
+          {motionNotice && (
+            <p className="pointer-events-auto rounded-full bg-[#1D1B18]/90 px-3 py-1 font-sans text-xs text-[#FAF7F2] shadow-md">
+              {motionNotice}
+            </p>
+          )}
         </div>
       </div>
 

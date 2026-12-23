@@ -16,6 +16,8 @@ interface PanoramaCanvasProps {
   qualityTier: QualityTier
   prefersReducedMotion: boolean
   lookDown?: boolean
+  motionEnabled?: boolean
+  onMotionUnavailable?: () => void
   hotspots?: readonly PanoramaHotspot[]
   onNavigateRoom?: (roomId: RoomId) => void
 }
@@ -303,12 +305,133 @@ function LookDownRig({
   return null
 }
 
+function DeviceOrientationRig({
+  enabled,
+  prefersReducedMotion,
+  onUnavailable,
+}: {
+  enabled: boolean
+  prefersReducedMotion: boolean
+  onUnavailable?: () => void
+}) {
+  const { camera } = useThree()
+  const targetQuatRef = useRef<THREE.Quaternion | null>(null)
+  const smoothQuatRef = useRef<THREE.Quaternion | null>(null)
+  const lastAppliedQuatRef = useRef<THREE.Quaternion | null>(null)
+
+  useEffect(() => {
+    if (!enabled) {
+      targetQuatRef.current = null
+      smoothQuatRef.current = null
+      lastAppliedQuatRef.current = null
+      return
+    }
+
+    if (typeof window === 'undefined' || !('DeviceOrientationEvent' in window)) {
+      onUnavailable?.()
+      return
+    }
+
+    const zee = new THREE.Vector3(0, 0, 1)
+    const euler = new THREE.Euler()
+    const q0 = new THREE.Quaternion()
+    const q1 = new THREE.Quaternion(-Math.sqrt(0.5), 0, 0, Math.sqrt(0.5))
+
+    const getScreenOrientRad = () => {
+      const angle =
+        window.screen?.orientation?.angle ??
+        (window as unknown as { orientation?: number }).orientation ??
+        0
+      return THREE.MathUtils.degToRad(Number(angle) || 0)
+    }
+
+    let screenOrientRad = getScreenOrientRad()
+    let gotSensorReading = false
+
+    const noSensorTimer = window.setTimeout(() => {
+      if (!gotSensorReading) {
+        onUnavailable?.()
+      }
+    }, 1200)
+
+    const onOrientationChange = () => {
+      screenOrientRad = getScreenOrientRad()
+      // Reset baseline on screen rotation so portrait <-> landscape never jumps
+      lastAppliedQuatRef.current = null
+      smoothQuatRef.current = null
+    }
+
+    const onDeviceOrientation = (e: DeviceOrientationEvent) => {
+      if (e.alpha === null || e.beta === null || e.gamma === null) return
+      gotSensorReading = true
+      const alpha = THREE.MathUtils.degToRad(e.alpha)
+      const beta = THREE.MathUtils.degToRad(e.beta)
+      const gamma = THREE.MathUtils.degToRad(e.gamma)
+
+      euler.set(beta, alpha, -gamma, 'YXZ')
+      const q = new THREE.Quaternion().setFromEuler(euler)
+      q.multiply(q1)
+      q.multiply(q0.setFromAxisAngle(zee, -screenOrientRad))
+      targetQuatRef.current = q
+    }
+
+    window.addEventListener('orientationchange', onOrientationChange, { passive: true })
+    window.addEventListener('deviceorientation', onDeviceOrientation, { passive: true })
+
+    return () => {
+      window.clearTimeout(noSensorTimer)
+      window.removeEventListener('orientationchange', onOrientationChange)
+      window.removeEventListener('deviceorientation', onDeviceOrientation)
+      targetQuatRef.current = null
+      smoothQuatRef.current = null
+      lastAppliedQuatRef.current = null
+    }
+  }, [enabled, onUnavailable])
+
+  useFrame((_, rawDelta) => {
+    if (!enabled || !targetQuatRef.current) return
+    const targetQ = targetQuatRef.current
+
+    if (!smoothQuatRef.current || !lastAppliedQuatRef.current) {
+      smoothQuatRef.current = targetQ.clone()
+      lastAppliedQuatRef.current = targetQ.clone()
+      return
+    }
+
+    const dt = Math.min(Math.max(rawDelta, 0), 0.05)
+    if (prefersReducedMotion) {
+      smoothQuatRef.current.copy(targetQ)
+    } else {
+      smoothQuatRef.current.slerp(targetQ, Math.min(1, dt * 10))
+    }
+
+    // Apply incremental rotation delta additively to camera.position so finger swipe still works
+    const deltaQ = smoothQuatRef.current
+      .clone()
+      .multiply(lastAppliedQuatRef.current.clone().invert())
+
+    // Guard tiny sensor jitter
+    const angle = 2 * Math.acos(Math.min(1, Math.abs(deltaQ.w)))
+    if (angle < 0.0003) return
+
+    // Rotate camera position on sphere around (0,0,0) matching turning phone left/right/up/down
+    const r = Math.max(camera.position.length(), 0.1)
+    camera.position.applyQuaternion(deltaQ).normalize().multiplyScalar(r)
+    camera.lookAt(0, 0, 0)
+    lastAppliedQuatRef.current.copy(smoothQuatRef.current)
+  })
+
+  return null
+}
+
 export default function PanoramaCanvas({
   imageUrl,
   fallbackImageUrl,
   qualityTier,
   prefersReducedMotion,
   lookDown = false,
+  motionEnabled = false,
+  onMotionUnavailable,
   hotspots = [],
   onNavigateRoom,
 }: PanoramaCanvasProps) {
@@ -374,6 +497,11 @@ export default function PanoramaCanvas({
       )}
 
       <LookDownRig lookDown={lookDown} prefersReducedMotion={prefersReducedMotion} />
+      <DeviceOrientationRig
+        enabled={motionEnabled}
+        prefersReducedMotion={prefersReducedMotion}
+        onUnavailable={onMotionUnavailable}
+      />
 
       <OrbitControls
         enableZoom
