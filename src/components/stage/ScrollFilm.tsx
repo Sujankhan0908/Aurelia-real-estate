@@ -26,13 +26,11 @@ import {
   type TowerClickTransitionState,
 } from '../../config/three'
 import { useDeviceCapability } from '../../hooks/useDeviceCapability'
-import { useInViewOnce } from '../../hooks/useInViewOnce'
 import { HeroSection } from '../home/HeroSection'
 import { PanoramaViewer } from '../three/PanoramaViewer'
-import { TowerScene } from '../three/TowerScene'
 import { ProgressRail } from './ProgressRail'
 
-const MobileFloorplanCanvas = lazy(() => import('../three/FloorplanCanvas'))
+const MobileSharedCanvas = lazy(() => import('../three/MobileSharedCanvas'))
 
 function clamp01(v: number): number {
   return Math.max(0, Math.min(1, v))
@@ -86,13 +84,14 @@ export function ScrollFilm({ onDarkStageChange }: ScrollFilmProps) {
   const hasClickedFloorRef = useRef(false)
 
   const { qualityTier, prefersReducedMotion } = useDeviceCapability()
-  const webglSupported = hasWebGLSupport()
+  const [webglSupported] = useState<boolean>(() => hasWebGLSupport())
   const isLowTierOrNoWebGL = qualityTier === 'low' || !webglSupported
   const [isMobileViewport, setIsMobileViewport] = useState<boolean>(
     () => typeof window !== 'undefined' && window.matchMedia('(max-width: 767px)').matches,
   )
+  const mobileRootRef = useRef<HTMLDivElement>(null)
   const mobileTowerRef = useRef<HTMLDivElement>(null)
-  const { ref: mobileFloorRef, hasEntered: mobileFloorEntered } = useInViewOnce<HTMLDivElement>('250px')
+  const mobileFloorRef = useRef<HTMLDivElement>(null)
   const [mobileTowerVisible, setMobileTowerVisible] = useState(true)
   const [mobileFloorVisible, setMobileFloorVisible] = useState(false)
 
@@ -117,7 +116,7 @@ export function ScrollFilm({ onDarkStageChange }: ScrollFilmProps) {
     if (towerEl) observer.observe(towerEl)
     if (floorEl) observer.observe(floorEl)
     return () => observer.disconnect()
-  }, [isMobileViewport, mobileFloorRef])
+  }, [isMobileViewport])
 
   useEffect(() => {
     if (typeof window === 'undefined') return
@@ -676,10 +675,27 @@ export function ScrollFilm({ onDarkStageChange }: ScrollFilmProps) {
     }
   }, [prefersReducedMotion, applyFilmProgress, onDarkStageChange, isMobileViewport])
 
-  // Mobile (<768px): zero animations; keep loaded canvases mounted and only pause off-screen rendering
+  // Mobile (<768px): zero animations; one shared WebGL canvas for both 3D models, paused when off-screen
   if (isMobileViewport) {
+    const mobileCanvasPaused =
+      (!mobileTowerVisible && !mobileFloorVisible) || Boolean(activePanoramaRoomId)
+
     return (
-      <div id="scroll-film" className="bg-[#FAF7F2] text-[#1D1B18]">
+      <div id="scroll-film" ref={mobileRootRef} className="relative bg-[#FAF7F2] text-[#1D1B18]">
+        {webglSupported && (
+          <Suspense fallback={null}>
+            <MobileSharedCanvas
+              eventSourceRef={mobileRootRef}
+              towerTrackRef={mobileTowerRef}
+              floorTrackRef={mobileFloorRef}
+              paused={mobileCanvasPaused}
+              floorVisible={mobileFloorVisible && !activePanoramaRoomId}
+              onTowerLoaded={handleTowerLoaded}
+              onSelectRoom={setActivePanoramaRoomId}
+            />
+          </Suspense>
+        )}
+
         {/* Mobile Home */}
         <section
           id="home"
@@ -693,15 +709,9 @@ export function ScrollFilm({ onDarkStageChange }: ScrollFilmProps) {
 
           <div
             ref={mobileTowerRef}
-            className="mt-4 h-[44svh] min-h-[260px] max-h-[380px] w-full bg-[#FAF7F2]"
-          >
-            <TowerScene
-              modelUrl={THREE_CONFIG.towerModelUrl}
-              cameraPreset="hero"
-              onModelLoaded={handleTowerLoaded}
-              paused={!mobileTowerVisible || Boolean(activePanoramaRoomId)}
-            />
-          </div>
+            style={{ touchAction: 'pan-y' }}
+            className="mt-4 h-[44svh] min-h-[260px] max-h-[380px] w-full"
+          />
 
           <p className="mt-4 text-[15px] leading-relaxed font-normal text-[#3A3733]">
             An ultra-luxury residential tower in warm ivory limestone, curved glass and brushed
@@ -739,37 +749,9 @@ export function ScrollFilm({ onDarkStageChange }: ScrollFilmProps) {
 
           <div
             ref={mobileFloorRef}
-            className="-mx-6 mt-5 h-[290px] w-[calc(100%+3rem)] overflow-hidden bg-[#F3EDE3]"
-          >
-            {mobileFloorEntered && webglSupported ? (
-              <Suspense
-                fallback={
-                  <img
-                    src={residenceImg}
-                    alt="Aurelia Residences floor plan"
-                    className="h-full w-full object-cover"
-                  />
-                }
-              >
-                <MobileFloorplanCanvas
-                  modelUrl={THREE_CONFIG.floorplanModelUrl}
-                  qualityTier={qualityTier}
-                  prefersReducedMotion
-                  isMobile
-                  paused={!mobileFloorVisible || Boolean(activePanoramaRoomId)}
-                  pinsVisible
-                  onSelectRoom={setActivePanoramaRoomId}
-                />
-              </Suspense>
-            ) : (
-              <img
-                src={residenceImg}
-                alt="Aurelia Residences floor plan"
-                loading="lazy"
-                className="h-full w-full object-cover"
-              />
-            )}
-          </div>
+            style={{ touchAction: 'pan-y' }}
+            className="relative -mx-6 mt-5 h-[290px] w-[calc(100%+3rem)] overflow-hidden bg-[#F3EDE3]"
+          />
 
           <div className="mt-6 flex flex-wrap items-center gap-2.5">
             <span className="inline-flex min-h-[36px] items-center rounded-full bg-[#1D1B18] px-4 py-1.5 text-[14px] font-medium text-[#FAF7F2]">

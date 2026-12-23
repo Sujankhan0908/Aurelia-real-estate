@@ -134,8 +134,12 @@ export const THREE_CONFIG = {
   } as const,
   /** Active tower GLB URL (defaults to decimated tower-lite.glb) */
   towerModelUrl: '/models/tower-lite.glb',
+  /** Phone-only decimated tower GLB (~512k tris, 1024px textures) */
+  towerMobileModelUrl: '/models/tower-mobile.glb',
   defaultModelUrl: '/models/tower-lite.glb',
   floorplanModelUrl: '/models/floor-lite.glb',
+  /** Phone-only decimated floorplan GLB (~515k tris, 1024px textures) */
+  floorplanMobileModelUrl: '/models/floor-mobile.glb',
   panoramaRooms: [
     {
       id: 'great-room',

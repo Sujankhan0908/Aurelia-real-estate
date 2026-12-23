@@ -1,6 +1,6 @@
 import { Environment, Lightformer, OrbitControls, useGLTF } from '@react-three/drei'
 import { Canvas } from '@react-three/fiber'
-import { Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import { Suspense, useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
 import { registerWebGLRenderer, THREE_CONFIG, type QualityTier, type RoomId } from '../../config/three'
 import { FloorModel } from '../stage/FloorModel'
@@ -60,8 +60,6 @@ export default function FloorplanCanvas({
   const glRef = useRef<THREE.WebGLRenderer | null>(null)
   const unregisterRendererRef = useRef<(() => void) | null>(null)
   const contextCleanupRef = useRef<(() => void) | null>(null)
-  const [contextLost, setContextLost] = useState(false)
-  const [canvasKey, setCanvasKey] = useState(0)
 
   const useShadows = isMobile ? false : quality.shadows
   const useAntialias = isMobile ? false : quality.antialias
@@ -82,7 +80,6 @@ export default function FloorplanCanvas({
   return (
     <div className="relative h-full w-full">
       <Canvas
-        key={canvasKey}
         frameloop={isMobile ? (paused ? 'never' : 'demand') : 'always'}
         dpr={useDpr}
         shadows={useShadows ? { type: THREE.PCFShadowMap } : false}
@@ -92,14 +89,10 @@ export default function FloorplanCanvas({
           contextCleanupRef.current?.()
           const onLost = (e: Event) => {
             e.preventDefault()
-            setContextLost(true)
           }
-          const onRestored = () => setContextLost(false)
           gl.domElement.addEventListener('webglcontextlost', onLost, false)
-          gl.domElement.addEventListener('webglcontextrestored', onRestored, false)
           contextCleanupRef.current = () => {
             gl.domElement.removeEventListener('webglcontextlost', onLost, false)
-            gl.domElement.removeEventListener('webglcontextrestored', onRestored, false)
           }
           unregisterRendererRef.current?.()
           unregisterRendererRef.current = registerWebGLRenderer('FloorplanCanvas')
@@ -164,22 +157,6 @@ export default function FloorplanCanvas({
           maxPolarAngle={Math.PI * 0.42}
         />
       </Canvas>
-
-      {contextLost && (
-        <div className="absolute inset-0 z-30 flex flex-col items-center justify-center gap-3 bg-[#F3EDE3]/95 px-6 text-center">
-          <p className="text-[14px] text-[#3A3733]">3D floorplan paused to save memory.</p>
-          <button
-            type="button"
-            onClick={() => {
-              setContextLost(false)
-              setCanvasKey((k) => k + 1)
-            }}
-            className="inline-flex min-h-[44px] items-center justify-center bg-[#1D1B18] px-5 py-2.5 text-[14px] font-medium text-[#FAF7F2]"
-          >
-            Reload 3D view
-          </button>
-        </div>
-      )}
     </div>
   )
 }

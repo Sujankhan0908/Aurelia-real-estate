@@ -1,6 +1,6 @@
 import { Html, useGLTF } from '@react-three/drei'
 import { useFrame, useThree } from '@react-three/fiber'
-import { useEffect, useMemo, useRef, type MutableRefObject } from 'react'
+import { useEffect, useMemo, useRef, type MutableRefObject, type RefObject } from 'react'
 import * as THREE from 'three'
 import { FILM_TRANSITION_CONFIG, FLOORPLAN_PINS_3D } from '../../config/stage'
 import { THREE_CONFIG, type RoomId } from '../../config/three'
@@ -11,6 +11,7 @@ interface FloorModelProps {
   pinsVisible: boolean
   isMobile: boolean
   prefersReducedMotion?: boolean
+  htmlPortalRef?: RefObject<HTMLElement | null>
   suppressFactorRef?: MutableRefObject<number>
   boundingRadiusRef?: MutableRefObject<number>
   floorCenterRef?: MutableRefObject<THREE.Vector3>
@@ -26,6 +27,7 @@ export function FloorModel({
   pinsVisible,
   isMobile,
   prefersReducedMotion = false,
+  htmlPortalRef,
   suppressFactorRef,
   boundingRadiusRef,
   floorCenterRef,
@@ -123,8 +125,16 @@ export function FloorModel({
     }
   }, [modelUrl, triangleCount, onLoaded])
 
-  // Wake demand frameloop whenever pin visibility toggles so labels never stall mid-fade
+  // Wake demand frameloop whenever pin visibility toggles, and hide immediately when off-screen
   useEffect(() => {
+    if (!pinsVisible) {
+      for (const btn of pinButtonRefs.current) {
+        if (btn) {
+          btn.style.opacity = '0'
+          btn.style.pointerEvents = 'none'
+        }
+      }
+    }
     invalidate()
   }, [pinsVisible, invalidate])
 
@@ -193,7 +203,11 @@ export function FloorModel({
           }}
           position={pin.position3d}
         >
-          <Html center zIndexRange={[20, 0]}>
+          <Html
+            center
+            zIndexRange={[20, 0]}
+            portal={htmlPortalRef ? (htmlPortalRef as MutableRefObject<HTMLElement>) : undefined}
+          >
             <button
               ref={(el) => {
                 pinButtonRefs.current[idx] = el

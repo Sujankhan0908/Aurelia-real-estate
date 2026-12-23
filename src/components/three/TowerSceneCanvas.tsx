@@ -966,8 +966,6 @@ export default function TowerSceneCanvas({
   const unregisterRendererRef = useRef<(() => void) | null>(null)
   const contextCleanupRef = useRef<(() => void) | null>(null)
   const decodedRef = useRef(false)
-  const [contextLost, setContextLost] = useState(false)
-  const [canvasKey, setCanvasKey] = useState(0)
   const intALightRef = useRef<THREE.DirectionalLight | null>(null)
   const intBLightRef = useRef<THREE.DirectionalLight | null>(null)
   const interiorGroupRef = useRef<THREE.Group | null>(null)
@@ -1001,7 +999,6 @@ export default function TowerSceneCanvas({
   return (
     <div className="relative h-full w-full">
       <Canvas
-      key={canvasKey}
       frameloop={isMobile && paused ? 'never' : 'demand'}
       dpr={useDpr}
       shadows={useShadows ? { type: THREE.PCFShadowMap } : false}
@@ -1010,14 +1007,10 @@ export default function TowerSceneCanvas({
         contextCleanupRef.current?.()
         const onLost = (e: Event) => {
           e.preventDefault()
-          setContextLost(true)
         }
-        const onRestored = () => setContextLost(false)
         gl.domElement.addEventListener('webglcontextlost', onLost, false)
-        gl.domElement.addEventListener('webglcontextrestored', onRestored, false)
         contextCleanupRef.current = () => {
           gl.domElement.removeEventListener('webglcontextlost', onLost, false)
-          gl.domElement.removeEventListener('webglcontextrestored', onRestored, false)
         }
         unregisterRendererRef.current?.()
         unregisterRendererRef.current = registerWebGLRenderer('TowerSceneCanvas')
@@ -1275,22 +1268,6 @@ export default function TowerSceneCanvas({
           className="pointer-events-none fixed bottom-3 left-3 z-50 rounded-sm bg-black/75 px-2.5 py-1 font-mono text-[11px] text-[#E9B877]"
         />
       ) : null}
-
-      {contextLost && (
-        <div className="absolute inset-0 z-30 flex flex-col items-center justify-center gap-3 bg-[#FAF7F2]/95 px-6 text-center">
-          <p className="text-[14px] text-[#3A3733]">3D tower paused to save memory.</p>
-          <button
-            type="button"
-            onClick={() => {
-              setContextLost(false)
-              setCanvasKey((k) => k + 1)
-            }}
-            className="inline-flex min-h-[44px] items-center justify-center bg-[#1D1B18] px-5 py-2.5 text-[14px] font-medium text-[#FAF7F2]"
-          >
-            Reload 3D view
-          </button>
-        </div>
-      )}
     </div>
   )
 }
