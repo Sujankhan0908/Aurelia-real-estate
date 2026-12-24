@@ -1,6 +1,14 @@
 import { Html, OrbitControls } from '@react-three/drei'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
-import { useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react'
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentRef,
+  type MutableRefObject,
+  type RefObject,
+} from 'react'
 import * as THREE from 'three'
 import {
   registerWebGLRenderer,
@@ -18,6 +26,7 @@ interface PanoramaCanvasProps {
   lookDown?: boolean
   motionEnabled?: boolean
   onMotionUnavailable?: () => void
+  motionDebugRef?: RefObject<HTMLDivElement | null>
   hotspots?: readonly PanoramaHotspot[]
   onNavigateRoom?: (roomId: RoomId) => void
 }
@@ -445,37 +454,69 @@ function LookDownRig({
 function DeviceOrientationRig({
   enabled,
   prefersReducedMotion,
+  orbitControlsRef,
+  motionDebugRef,
   onUnavailable,
 }: {
   enabled: boolean
   prefersReducedMotion: boolean
+  orbitControlsRef: RefObject<ComponentRef<typeof OrbitControls> | null>
+  motionDebugRef?: RefObject<HTMLDivElement | null>
   onUnavailable?: () => void
 }) {
-  const { camera } = useThree()
+  const { camera, gl } = useThree()
   const targetQuatRef = useRef<THREE.Quaternion | null>(null)
   const smoothQuatRef = useRef<THREE.Quaternion | null>(null)
-  const lastAppliedQuatRef = useRef<THREE.Quaternion | null>(null)
-  const needsLevelResetRef = useRef(false)
-  const scratch = useMemo(
-    () => ({
-      deltaQ: new THREE.Quaternion(),
-      invLastQ: new THREE.Quaternion(),
-      rightAxis: new THREE.Vector3(),
-      rotVec: new THREE.Vector3(),
-    }),
-    [],
-  )
+  const hasBaselineRef = useRef(false)
+  const wasEnabledRef = useRef(false)
+  const baseDeviceYawRef = useRef(0)
+  const baseDevicePitchRef = useRef(0)
+  const baseCamYawRef = useRef(0)
+  const baseCamPitchRef = useRef(0)
+  const viewYawRef = useRef(0)
+  const viewPitchRef = useRef(0)
+  const swipeYawRef = useRef(0)
+  const swipePitchRef = useRef(0)
+  const rawAnglesRef = useRef<{ beta: number; gamma: number }>({ beta: 0, gamma: 0 })
+  const camEuler = useMemo(() => new THREE.Euler(0, 0, 0, 'YXZ'), [])
 
   useEffect(() => {
     if (!enabled) {
       targetQuatRef.current = null
       smoothQuatRef.current = null
-      lastAppliedQuatRef.current = null
-      needsLevelResetRef.current = false
+      hasBaselineRef.current = false
+      if (wasEnabledRef.current) {
+        wasEnabledRef.current = false
+        const r = Math.max(camera.position.length(), 0.1)
+        const yaw = viewYawRef.current
+        camera.position.set(Math.sin(yaw) * r, 0, Math.cos(yaw) * r)
+        camera.up.set(0, 1, 0)
+        camera.rotation.order = 'YXZ'
+        camera.rotation.z = 0
+        camera.lookAt(0, 0, 0)
+        if (orbitControlsRef.current) {
+          orbitControlsRef.current.target.set(0, 0, 0)
+          orbitControlsRef.current.update()
+        }
+      }
       return
     }
 
-    needsLevelResetRef.current = true
+    wasEnabledRef.current = true
+    const horizLen = Math.hypot(camera.position.x, camera.position.z)
+    const initialYaw = horizLen > 1e-4 ? Math.atan2(camera.position.x, camera.position.z) : 0
+    camera.rotation.order = 'YXZ'
+    camera.rotation.set(0, initialYaw, 0, 'YXZ')
+
+    baseCamYawRef.current = initialYaw
+    baseCamPitchRef.current = 0
+    viewYawRef.current = initialYaw
+    viewPitchRef.current = 0
+    swipeYawRef.current = 0
+    swipePitchRef.current = 0
+    hasBaselineRef.current = false
+    targetQuatRef.current = null
+    smoothQuatRef.current = null
 
     if (typeof window === 'undefined' || !('DeviceOrientationEvent' in window)) {
       onUnavailable?.()
@@ -506,19 +547,27 @@ function DeviceOrientationRig({
 
     const onOrientationChange = () => {
       screenOrientRad = getScreenOrientRad()
-      // Reset zero point on screen rotation so portrait <-> landscape never jumps
+      // Reset device zero point on screen rotation while preserving current view direction
+      baseCamYawRef.current = viewYawRef.current
+      baseCamPitchRef.current = viewPitchRef.current
+      swipeYawRef.current = 0
+      swipePitchRef.current = 0
+      hasBaselineRef.current = false
       targetQuatRef.current = null
-      lastAppliedQuatRef.current = null
       smoothQuatRef.current = null
     }
 
     const onDeviceOrientation = (e: DeviceOrientationEvent) => {
       if (e.alpha === null || e.beta === null || e.gamma === null) return
       gotSensorReading = true
+      rawAnglesRef.current.beta = e.beta
+      rawAnglesRef.current.gamma = e.gamma
+
       const alpha = THREE.MathUtils.degToRad(e.alpha)
       const beta = THREE.MathUtils.degToRad(e.beta)
       const gamma = THREE.MathUtils.degToRad(e.gamma)
 
+      // Standard Three.js DeviceOrientationControls quaternion math
       euler.set(beta, alpha, -gamma, 'YXZ')
       const q = new THREE.Quaternion().setFromEuler(euler)
       q.multiply(q1)
@@ -526,83 +575,107 @@ function DeviceOrientationRig({
       targetQuatRef.current = q
     }
 
+    // Allow finger swiping additively while OrbitControls is disabled
+    const dom = gl.domElement
+    const prevTouchAction = dom.style.touchAction
+    dom.style.touchAction = 'none'
+    let activePointerId: number | null = null
+    let lastX = 0
+    let lastY = 0
+
+    const onPointerDown = (e: PointerEvent) => {
+      if (activePointerId !== null) return
+      activePointerId = e.pointerId
+      lastX = e.clientX
+      lastY = e.clientY
+    }
+
+    const onPointerMove = (e: PointerEvent) => {
+      if (e.pointerId !== activePointerId) return
+      const dx = e.clientX - lastX
+      const dy = e.clientY - lastY
+      lastX = e.clientX
+      lastY = e.clientY
+      const sens = (2 * Math.PI * 0.45) / Math.max(dom.clientHeight, 1)
+      swipeYawRef.current += dx * sens
+      swipePitchRef.current += dy * sens
+    }
+
+    const onPointerUp = (e: PointerEvent) => {
+      if (e.pointerId === activePointerId) {
+        activePointerId = null
+      }
+    }
+
     window.addEventListener('orientationchange', onOrientationChange, { passive: true })
     window.addEventListener('deviceorientation', onDeviceOrientation, { passive: true })
+    dom.addEventListener('pointerdown', onPointerDown, { passive: true })
+    dom.addEventListener('pointermove', onPointerMove, { passive: true })
+    dom.addEventListener('pointerup', onPointerUp, { passive: true })
+    dom.addEventListener('pointercancel', onPointerUp, { passive: true })
 
     return () => {
       window.clearTimeout(noSensorTimer)
       window.removeEventListener('orientationchange', onOrientationChange)
       window.removeEventListener('deviceorientation', onDeviceOrientation)
+      dom.removeEventListener('pointerdown', onPointerDown)
+      dom.removeEventListener('pointermove', onPointerMove)
+      dom.removeEventListener('pointerup', onPointerUp)
+      dom.removeEventListener('pointercancel', onPointerUp)
+      dom.style.touchAction = prevTouchAction
       targetQuatRef.current = null
       smoothQuatRef.current = null
-      lastAppliedQuatRef.current = null
-      needsLevelResetRef.current = false
+      hasBaselineRef.current = false
     }
-  }, [enabled, onUnavailable])
+  }, [enabled, camera, gl, orbitControlsRef, onUnavailable])
 
   useFrame((_, rawDelta) => {
-    if (!enabled || !targetQuatRef.current) return
+    if (!enabled) return
+
     const targetQ = targetQuatRef.current
-
-    if (!smoothQuatRef.current || !lastAppliedQuatRef.current) {
-      smoothQuatRef.current = targetQ.clone()
-      lastAppliedQuatRef.current = targetQ.clone()
-      if (needsLevelResetRef.current) {
-        // Start straight and level (pitch 0, roll 0), keeping current horizontal yaw
-        const r = Math.max(camera.position.length(), 0.1)
-        const horizLen = Math.hypot(camera.position.x, camera.position.z)
-        const nx = horizLen > 1e-4 ? camera.position.x / horizLen : 0
-        const nz = horizLen > 1e-4 ? camera.position.z / horizLen : 1
-        camera.position.set(nx * r, 0, nz * r)
-        camera.up.set(0, 1, 0)
-        camera.lookAt(0, 0, 0)
-        needsLevelResetRef.current = false
+    if (targetQ) {
+      if (!hasBaselineRef.current || !smoothQuatRef.current) {
+        smoothQuatRef.current = targetQ.clone()
+        camEuler.setFromQuaternion(smoothQuatRef.current, 'YXZ')
+        baseDeviceYawRef.current = camEuler.y
+        baseDevicePitchRef.current = camEuler.x
+        hasBaselineRef.current = true
+      } else {
+        const dt = Math.min(Math.max(rawDelta, 0), 0.05)
+        if (prefersReducedMotion) {
+          smoothQuatRef.current.copy(targetQ)
+        } else {
+          smoothQuatRef.current.slerp(targetQ, Math.min(1, dt * 10))
+        }
       }
-      return
     }
 
-    const dt = Math.min(Math.max(rawDelta, 0), 0.05)
-    if (prefersReducedMotion) {
-      smoothQuatRef.current.copy(targetQ)
-    } else {
-      smoothQuatRef.current.slerp(targetQ, Math.min(1, dt * 10))
+    let deltaYaw = 0
+    let deltaPitch = 0
+    if (hasBaselineRef.current && smoothQuatRef.current) {
+      camEuler.setFromQuaternion(smoothQuatRef.current, 'YXZ')
+      const rawDYaw = camEuler.y - baseDeviceYawRef.current
+      deltaYaw = Math.atan2(Math.sin(rawDYaw), Math.cos(rawDYaw))
+      deltaPitch = camEuler.x - baseDevicePitchRef.current
     }
 
-    const { deltaQ, invLastQ, rightAxis, rotVec } = scratch
-    invLastQ.copy(lastAppliedQuatRef.current).invert()
-    deltaQ.copy(smoothQuatRef.current).multiply(invLastQ)
-    if (deltaQ.w < 0) {
-      deltaQ.set(-deltaQ.x, -deltaQ.y, -deltaQ.z, -deltaQ.w)
-    }
-
-    // Guard tiny sensor jitter
-    const angle = 2 * Math.acos(Math.min(1, Math.abs(deltaQ.w)))
-    if (angle < 0.0003) return
-
-    // Decompose into world-vertical yaw and screen-horizontal pitch so any hold angle works
-    const deltaYaw = 2 * Math.atan2(deltaQ.y, deltaQ.w)
-    rightAxis.set(1, 0, 0).applyQuaternion(lastAppliedQuatRef.current)
-    rotVec.set(deltaQ.x, deltaQ.y, deltaQ.z)
-    const deltaPitch = 2 * Math.atan2(rotVec.dot(rightAxis), deltaQ.w)
-
-    const r = Math.max(camera.position.length(), 0.1)
-    const curPitch = Math.asin(THREE.MathUtils.clamp(camera.position.y / r, -1, 1))
-    const curYaw = Math.atan2(camera.position.x, camera.position.z)
-    const nextYaw = curYaw + deltaYaw
+    const nextYaw = baseCamYawRef.current + deltaYaw + swipeYawRef.current
     const nextPitch = THREE.MathUtils.clamp(
-      curPitch - deltaPitch,
+      baseCamPitchRef.current + deltaPitch + swipePitchRef.current,
       -Math.PI * 0.48,
       Math.PI * 0.48,
     )
-    const cosP = Math.cos(nextPitch)
-    camera.position.set(
-      Math.sin(nextYaw) * cosP * r,
-      Math.sin(nextPitch) * r,
-      Math.cos(nextYaw) * cosP * r,
-    )
-    camera.up.set(0, 1, 0)
-    camera.lookAt(0, 0, 0)
-    lastAppliedQuatRef.current.copy(smoothQuatRef.current)
+
+    camera.rotation.order = 'YXZ'
+    camera.rotation.set(nextPitch, nextYaw, 0, 'YXZ')
+    viewYawRef.current = nextYaw
+    viewPitchRef.current = nextPitch
+
+    if (motionDebugRef?.current) {
+      const { beta, gamma } = rawAnglesRef.current
+      const pitchDeg = THREE.MathUtils.radToDeg(nextPitch)
+      motionDebugRef.current.textContent = `beta: ${beta.toFixed(1)}°  gamma: ${gamma.toFixed(1)}°  pitch: ${pitchDeg.toFixed(1)}°`
+    }
   })
 
   return null
@@ -616,11 +689,13 @@ export default function PanoramaCanvas({
   lookDown = false,
   motionEnabled = false,
   onMotionUnavailable,
+  motionDebugRef,
   hotspots = [],
   onNavigateRoom,
 }: PanoramaCanvasProps) {
   const quality = THREE_CONFIG.quality[qualityTier]
   const glRef = useRef<THREE.WebGLRenderer | null>(null)
+  const orbitControlsRef = useRef<ComponentRef<typeof OrbitControls> | null>(null)
   const unregisterRendererRef = useRef<(() => void) | null>(null)
   const stepTargetRef = useRef<RoomId | null>(null)
   const [sphereReady, setSphereReady] = useState(false)
@@ -690,10 +765,14 @@ export default function PanoramaCanvas({
       <DeviceOrientationRig
         enabled={motionEnabled}
         prefersReducedMotion={prefersReducedMotion}
+        orbitControlsRef={orbitControlsRef}
+        motionDebugRef={motionDebugRef}
         onUnavailable={onMotionUnavailable}
       />
 
       <OrbitControls
+        ref={orbitControlsRef}
+        enabled={!motionEnabled}
         enableZoom
         minDistance={0.1}
         maxDistance={120}
