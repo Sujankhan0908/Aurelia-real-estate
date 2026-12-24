@@ -1,0 +1,10 @@
+Daylight Reflective Blue-Grey Office Curtain Wall (daylight-blue-grey-office-curtain-wall)
+License: CC0-1.0 Universal Public Domain (https://creativecommons.org/publicdomain/zero/1.0/)
+Free for commercial & personal use, no attribution required.
+Physical Size: 6m x 6m
+Recommended Displacement Height: 60 mm (0.06 m, midlevel 0.5)
+Resolution: 2K (2048x2048)
+Bit Depth: 8-bit PNG (BaseColor/NormalGL/Roughness/Metallic/AO/Opacity) + 16-bit PNG Height (Full 16-bit GL/DX Normal & 4K available live in LivePBR WebGPU Studio)
+Normal Map Convention: OpenGL (+Y, NormalGL — enable Flip Green Channel in UE5/DirectX)
+Material Page: https://livepbr.com/textures/daylight-blue-grey-office-curtain-wall/
+Powered by LivePBR (https://livepbr.com)

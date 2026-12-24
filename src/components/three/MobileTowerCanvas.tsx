@@ -104,6 +104,7 @@ function TowerScrollRig({
       <TowerModel
         modelUrl={THREE_CONFIG.towerMobileModelUrl}
         shadows={false}
+        isMobile={true}
         prefersReducedMotion={prefersReducedMotion}
         onModelLoaded={onModelLoaded}
       />

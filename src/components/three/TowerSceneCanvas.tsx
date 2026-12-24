@@ -979,8 +979,8 @@ export default function TowerSceneCanvas({
   const perfHudRef = useRef<HTMLDivElement | null>(null)
 
   const useShadows = isMobile ? false : quality.shadows
-  const useAntialias = isMobile ? false : quality.antialias
-  const useDpr: number | [number, number] = isMobile ? 1 : quality.dpr
+  const useAntialias = isMobile ? false : true
+  const useDpr: number | [number, number] = isMobile ? 1 : [1, 2]
   const useEnvRes = isMobile ? 32 : quality.envResolution
 
   useEffect(() => {
@@ -1084,9 +1084,10 @@ export default function TowerSceneCanvas({
           <ThreeErrorBoundary fallback={<TowerPlaceholder prefersReducedMotion={prefersReducedMotion} />}>
             <Suspense fallback={null}>
               <TowerModel
-                modelUrl={modelUrl}
+                modelUrl={isMobile ? THREE_CONFIG.towerModelVariants.lite : modelUrl}
                 prefersReducedMotion={prefersReducedMotion}
                 shadows={useShadows}
+                isMobile={isMobile}
                 towerCenterRef={towerCenterRef}
                 ghostUniforms={ghostUniforms}
                 onModelLoaded={() => {
@@ -1135,7 +1136,7 @@ export default function TowerSceneCanvas({
       <TowerWarmupAndPerf
         decodedRef={decodedRef}
         onFirstFrameReady={onModelLoaded}
-        maxDpr={isMobile ? 1 : quality.dpr[1]}
+        maxDpr={isMobile ? 1 : 2}
         enterSequenceRef={enterSequenceRef}
         perfHudRef={perfHudRef}
       />

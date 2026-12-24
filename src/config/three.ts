@@ -132,6 +132,7 @@ export interface TowerSceneContract {
 export const THREE_CONFIG = {
   /** Selectable tower model variants (keep tower.glb untouched as full-res backup) */
   towerModelVariants: {
+    liteSharp: '/models/tower-lite-sharp.glb',
     lite: '/models/tower-lite.glb',
     full: '/models/tower.glb',
   } as const,
@@ -210,7 +211,7 @@ export const THREE_CONFIG = {
       envResolution: 128,
     },
     high: {
-      dpr: [1, 1.5] as [number, number],
+      dpr: [1, 2] as [number, number],
       shadows: false,
       antialias: true,
       envResolution: 256,
