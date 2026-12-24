@@ -414,9 +414,24 @@ function DeviceOrientationRig({
     const angle = 2 * Math.acos(Math.min(1, Math.abs(deltaQ.w)))
     if (angle < 0.0003) return
 
-    // Rotate camera position on sphere around (0,0,0) matching turning phone left/right/up/down
+    // Rotate camera position on sphere around (0,0,0): keep horizontal yaw, match vertical pitch
     const r = Math.max(camera.position.length(), 0.1)
-    camera.position.applyQuaternion(deltaQ).normalize().multiplyScalar(r)
+    const prevDir = camera.position.clone().divideScalar(r)
+    const nextDir = prevDir.clone().applyQuaternion(deltaQ).normalize()
+    const prevPitch = Math.asin(THREE.MathUtils.clamp(prevDir.y, -1, 1))
+    const rawNextPitch = Math.asin(THREE.MathUtils.clamp(nextDir.y, -1, 1))
+    const fixedPitch = THREE.MathUtils.clamp(
+      prevPitch - (rawNextPitch - prevPitch),
+      -Math.PI * 0.48,
+      Math.PI * 0.48,
+    )
+    const nextYaw = Math.atan2(nextDir.x, nextDir.z)
+    const cosP = Math.cos(fixedPitch)
+    camera.position.set(
+      Math.sin(nextYaw) * cosP * r,
+      Math.sin(fixedPitch) * r,
+      Math.cos(nextYaw) * cosP * r,
+    )
     camera.lookAt(0, 0, 0)
     lastAppliedQuatRef.current.copy(smoothQuatRef.current)
   })
