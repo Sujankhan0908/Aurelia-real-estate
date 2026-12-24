@@ -1,5 +1,5 @@
 import { ArrowDown, ArrowLeft, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Compass, Smartphone, X } from 'lucide-react'
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
 import { THREE_CONFIG, type PanoramaRoom, type RoomId } from '../../config/three'
 import { useDeviceCapability } from '../../hooks/useDeviceCapability'
 import { ThreeErrorBoundary } from './SceneLoader'
@@ -36,7 +36,6 @@ export function PanoramaViewer({
   const [lookDown, setLookDown] = useState(false)
   const [motionEnabled, setMotionEnabled] = useState(false)
   const [motionNotice, setMotionNotice] = useState<string | null>(null)
-  const motionDebugRef = useRef<HTMLDivElement | null>(null)
   const [isTouchDevice] = useState<boolean>(
     () =>
       typeof window !== 'undefined' &&
@@ -141,23 +140,12 @@ export function PanoramaViewer({
               lookDown={lookDown}
               motionEnabled={motionEnabled}
               onMotionUnavailable={handleMotionUnavailable}
-              motionDebugRef={motionDebugRef}
               hotspots={THREE_CONFIG.panoramaHotspots[activeRoom.id]}
               onNavigateRoom={onRoomChange}
             />
           </Suspense>
         </ThreeErrorBoundary>
       </div>
-
-      {/* Temporary motion debug readout (beta, gamma, pitch) */}
-      {motionEnabled && (
-        <div
-          ref={motionDebugRef}
-          className="pointer-events-none fixed left-5 top-20 z-20 rounded-full bg-[#1D1B18]/85 px-3 py-1 font-mono text-[11px] text-[#FAF7F2] shadow-md md:left-8 md:top-24"
-        >
-          beta: --  gamma: --  pitch: --
-        </div>
-      )}
 
       {/* Top Floating HUD — Mobile (<768px) */}
       <div className="pointer-events-none relative z-10 flex flex-col gap-2 p-5 md:hidden">

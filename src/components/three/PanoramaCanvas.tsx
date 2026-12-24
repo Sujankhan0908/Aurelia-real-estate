@@ -26,7 +26,6 @@ interface PanoramaCanvasProps {
   lookDown?: boolean
   motionEnabled?: boolean
   onMotionUnavailable?: () => void
-  motionDebugRef?: RefObject<HTMLDivElement | null>
   hotspots?: readonly PanoramaHotspot[]
   onNavigateRoom?: (roomId: RoomId) => void
 }
@@ -455,13 +454,11 @@ function DeviceOrientationRig({
   enabled,
   prefersReducedMotion,
   orbitControlsRef,
-  motionDebugRef,
   onUnavailable,
 }: {
   enabled: boolean
   prefersReducedMotion: boolean
   orbitControlsRef: RefObject<ComponentRef<typeof OrbitControls> | null>
-  motionDebugRef?: RefObject<HTMLDivElement | null>
   onUnavailable?: () => void
 }) {
   const { camera, gl } = useThree()
@@ -477,7 +474,6 @@ function DeviceOrientationRig({
   const viewPitchRef = useRef(0)
   const swipeYawRef = useRef(0)
   const swipePitchRef = useRef(0)
-  const rawAnglesRef = useRef<{ beta: number; gamma: number }>({ beta: 0, gamma: 0 })
   const camEuler = useMemo(() => new THREE.Euler(0, 0, 0, 'YXZ'), [])
 
   useEffect(() => {
@@ -560,8 +556,6 @@ function DeviceOrientationRig({
     const onDeviceOrientation = (e: DeviceOrientationEvent) => {
       if (e.alpha === null || e.beta === null || e.gamma === null) return
       gotSensorReading = true
-      rawAnglesRef.current.beta = e.beta
-      rawAnglesRef.current.gamma = e.gamma
 
       const alpha = THREE.MathUtils.degToRad(e.alpha)
       const beta = THREE.MathUtils.degToRad(e.beta)
@@ -670,12 +664,6 @@ function DeviceOrientationRig({
     camera.rotation.set(nextPitch, nextYaw, 0, 'YXZ')
     viewYawRef.current = nextYaw
     viewPitchRef.current = nextPitch
-
-    if (motionDebugRef?.current) {
-      const { beta, gamma } = rawAnglesRef.current
-      const pitchDeg = THREE.MathUtils.radToDeg(nextPitch)
-      motionDebugRef.current.textContent = `beta: ${beta.toFixed(1)}°  gamma: ${gamma.toFixed(1)}°  pitch: ${pitchDeg.toFixed(1)}°`
-    }
   })
 
   return null
@@ -689,7 +677,6 @@ export default function PanoramaCanvas({
   lookDown = false,
   motionEnabled = false,
   onMotionUnavailable,
-  motionDebugRef,
   hotspots = [],
   onNavigateRoom,
 }: PanoramaCanvasProps) {
@@ -766,7 +753,6 @@ export default function PanoramaCanvas({
         enabled={motionEnabled}
         prefersReducedMotion={prefersReducedMotion}
         orbitControlsRef={orbitControlsRef}
-        motionDebugRef={motionDebugRef}
         onUnavailable={onMotionUnavailable}
       />
 
