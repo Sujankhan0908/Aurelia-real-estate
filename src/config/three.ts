@@ -20,12 +20,15 @@ export interface PanoramaRoom {
 export interface PanoramaHotspot {
   targetRoomId: RoomId
   label: string
-  /** Horizontal azimuth in degrees around the viewer (0 = forward -Z, -90 = left, +90 = right, 180 = behind) */
-  azimuthDeg: number
-  /** Radial distance on the floor plane inside the 360° sphere */
-  distance?: number
-  /** Vertical offset inside the 360° sphere (default -1.62) */
-  y?: number
+  /** Horizontal position on flat equirectangular panorama (0 = left, 1 = right) */
+  u: number
+  /** Vertical position on flat equirectangular panorama (0 = top, 1 = bottom) */
+  v: number
+  /** Optional target point on the floor to aim the arrow toward */
+  targetU?: number
+  targetV?: number
+  /** Place upright on a door/wall instead of flat on the floor */
+  upright?: boolean
 }
 
 export interface TowerCompressionConfig {
@@ -170,23 +173,22 @@ export const THREE_CONFIG = {
       pinPosition: { x: 74, y: 66 },
     },
   ] satisfies readonly PanoramaRoom[],
-  /** Sequential forward + back floor arrows per room matching the slide bar order */
+  /** Real-doorway floor navigation arrows (u: 0..1 left-to-right, v: 0..1 top-to-bottom) */
   panoramaHotspots: {
     'great-room': [
-      { targetRoomId: 'primary-suite', label: 'Primary Suite', azimuthDeg: 90, distance: 4.3 },
-      { targetRoomId: 'terrace', label: 'Terrace', azimuthDeg: -90, distance: 3.75, y: -1.9 },
+      { targetRoomId: 'kitchen-dining', label: 'Kitchen & Dining', u: 0.86, v: 0.66 },
+      { targetRoomId: 'terrace', label: 'Terrace', u: 0.815, v: 0.61 },
+      { targetRoomId: 'primary-suite', label: 'Primary Suite', u: 0.99, v: 0.6 },
     ],
     'primary-suite': [
-      { targetRoomId: 'kitchen-dining', label: 'Kitchen & Dining', azimuthDeg: -14, distance: 3.9, y: -1.85 },
-      { targetRoomId: 'great-room', label: 'Great Room', azimuthDeg: 155, distance: 2.1, y: -2.5 },
+      { targetRoomId: 'great-room', label: 'Great Room', u: 0.7, v: 0.65 },
     ],
     'kitchen-dining': [
-      { targetRoomId: 'terrace', label: 'Terrace', azimuthDeg: -90, distance: 3.1, y: -2.0 },
-      { targetRoomId: 'primary-suite', label: 'Primary Suite', azimuthDeg: 8, distance: 2.9, y: -2.08 },
+      { targetRoomId: 'great-room', label: 'Great Room', u: 0.5, v: 0.62 },
     ],
     terrace: [
-      { targetRoomId: 'great-room', label: 'Great Room', azimuthDeg: -84, distance: 3.4, y: -1.95 },
-      { targetRoomId: 'kitchen-dining', label: 'Kitchen & Dining', azimuthDeg: 8, distance: 3.4, y: -1.95 },
+      { targetRoomId: 'great-room', label: 'Great Room', u: 0.603, v: 0.592 },
+      { targetRoomId: 'kitchen-dining', label: 'Kitchen & Dining', u: 0.835, v: 0.645, targetU: 0.79, targetV: 0.61 },
     ],
   } satisfies Record<RoomId, readonly PanoramaHotspot[]>,
   compression: {
